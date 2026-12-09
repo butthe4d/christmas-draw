@@ -15,6 +15,8 @@ Go is at `/usr/local/go/bin` (`export PATH=/usr/local/go/bin:$PATH`). Go 1.26.8 
   `GSMSERVICE_SANDBOX_TOKEN=... go test -tags integration ./internal/sender`
 - Run (`reset` also deletes `dry-run.log`; `check` lists normalised numbers): `./christmas-draw check|serve|reset|admin-link [-config config.yaml] [-db christmas-draw.db]`
 - Demo (fresh sample data in `./demo`, dry-run + fake gateway, prints all links): `./christmas-draw demo [-stage collecting|delivered] [-addr :8080] [-dir demo]`
+- Proxmox container tests (docker + Go, a few minutes): `bash proxmox/tests/run-container-tests.sh`; shellcheck: `shellcheck -x -S warning $(git ls-files 'proxmox/*' | grep -v '\.service$')`
+- Release: push a tag `vX.Y.Z`; `.github/workflows/release.yml` publishes `christmas-draw_linux_{amd64,arm64}` + `SHA256SUMS`, which the Proxmox install/update download
 - Docker: `docker build -t christmas-draw .` (distroless nonroot, uid 65532; `/data` must be writable by it)
 
 ## Architecture
@@ -24,6 +26,8 @@ One Go binary with subcommands (`cmd/christmas-draw`). The `round` package owns 
 Batch actions that send SMS (`send` and its callers in `round`) switch to a detached context (`detach`) after the state check, so a client disconnect cannot leave sent SMS unrecorded or the state un-advanced.
 
 The spec is `docs/superpowers/specs/2026-10-23-christmas-draw-design.md`.
+
+`proxmox/` holds the community-scripts style installer (spec `docs/superpowers/specs/2026-12-09-proxmox-script-design.md`): `ct/` runs on the Proxmox host on the pinned `community-scripts/core` engine, `install/` inside the new container; all logic is in `misc/christmas-draw-lib.sh` (`cdr_*`), shared by `update`, `christmas-draw-settings` and `christmas-draw-rollback`. The unit discards stdout (`StandardOutput=null`) so the start-up admin link never reaches the journal.
 
 ## Constraints that guard secrecy and dry-run
 
