@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# christmas-draw-rollback [--with-data] [--yes]
+#
+# Undo the last update: put back the previous christmas-draw binary from the
+# newest backup in /var/backups/christmas-draw. The database stays as it is.
+# Running it again undoes the rollback.
+#
+#   --with-data  also put back the database from that backup. Everything since
+#                the backup is lost, including the records of SMS already
+#                sent (they could then be sent again). Asks you to type
+#                "rollback" unless --yes is given.
+set -uo pipefail
+if [[ $EUID -ne 0 ]]; then
+  echo "Run christmas-draw-rollback as root." >&2
+  exit 1
+fi
+# shellcheck source=proxmox/misc/christmas-draw-lib.sh
+source /usr/local/lib/christmas-draw/christmas-draw-lib.sh
+cdr_rollback "$@"

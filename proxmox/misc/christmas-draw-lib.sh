@@ -524,3 +524,233 @@ cdr_write_update_entrypoint() {
     return 1
   }
 }
+
+# ---------------------------------------------------------------------------
+# Backups, update and rollback
+# ---------------------------------------------------------------------------
+# A backup is a directory in CDR_BACKUP_DIR (root, 700) named
+# <UTC time>-<version>, holding the binary, the version, config.yaml, the
+# systemd unit and the database files (christmas-draw.db*), copied with the
+# service stopped so they are consistent. Newest = last by name.
+
+# cdr_backup: (service stopped) make a backup; prints its path.
+cdr_backup() {
+  local v dir
+  v="$(cdr_installed_version)"
+  install -d -o root -g root -m 700 "$CDR_BACKUP_DIR" || return 1
+  dir="$CDR_BACKUP_DIR/$(date -u +%Y%m%dT%H%M%S.%NZ)-${v:-unknown}"
+  mkdir -m 700 "$dir" || return 1
+  if ! {
+    cp -a "$CDR_BIN" "$dir/christmas-draw" &&
+      printf '%s\n' "$v" >"$dir/version" &&
+      cp -a "$CDR_CONFIG" "$dir/config.yaml" &&
+      { [[ ! -f "$CDR_UNIT_FILE" ]] || cp -a "$CDR_UNIT_FILE" "$dir/christmas-draw.service"; } &&
+      _cdr_copy_db "$(dirname "$CDR_DB")" "$dir"
+  }; then
+    rm -rf "$dir"
+    cdr_err "Could not back up the current installation; nothing was changed."
+    return 1
+  fi
+  printf '%s' "$dir"
+}
+
+# _cdr_copy_db FROM_DIR TO_DIR: copy christmas-draw.db and its -wal/-shm.
+_cdr_copy_db() {
+  local name f
+  name="$(basename "$CDR_DB")"
+  for f in "$1/$name" "$1/$name-wal" "$1/$name-shm"; do
+    [[ -f "$f" ]] || continue
+    cp -a "$f" "$2/" || return 1
+  done
+}
+
+# _cdr_restore_db BACKUP: replace the database files with the backup's.
+_cdr_restore_db() {
+  local name f
+  name="$(basename "$CDR_DB")"
+  for f in "$CDR_DB" "$CDR_DB-wal" "$CDR_DB-shm"; do rm -f "$f" || return 1; done
+  for f in "$1/$name" "$1/$name-wal" "$1/$name-shm"; do
+    [[ -f "$f" ]] || continue
+    cp -a "$f" "$(dirname "$CDR_DB")/" || return 1
+  done
+}
+
+# _cdr_restore_binary BACKUP: put the backup's binary, version and unit back.
+_cdr_restore_binary() {
+  cp -a "$1/christmas-draw" "$CDR_BIN.new" && mv -f "$CDR_BIN.new" "$CDR_BIN" &&
+    cp "$1/version" "$CDR_VERSION_FILE" || return 1
+  if [[ -f "$1/christmas-draw.service" ]]; then
+    cp -a "$1/christmas-draw.service" "$CDR_UNIT_FILE" && systemctl daemon-reload
+  fi
+}
+
+cdr_list_backups() {
+  find "$CDR_BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '20*' 2>/dev/null | sort
+}
+
+# cdr_latest_backup: path of the newest backup; status 1 when there is none.
+cdr_latest_backup() {
+  local b
+  b="$(cdr_list_backups | tail -n 1)"
+  [[ -n "$b" && -x "$b/christmas-draw" && -f "$b/version" ]] || return 1
+  printf '%s' "$b"
+}
+
+# cdr_prune_backups [KEEP]: delete all but the newest KEEP backups.
+cdr_prune_backups() {
+  local keep="${1:-$CDR_KEEP_BACKUPS}" b
+  cdr_list_backups | head -n "-$keep" | while IFS= read -r b; do rm -rf "$b"; done
+}
+
+# _cdr_fetch_helpers TAG DIR: the proxmox/misc files of TAG into DIR (a
+# missing file is skipped: older tags may not ship every helper).
+_cdr_fetch_helpers() {
+  local tag="$1" dir="$2" f
+  for f in christmas-draw-lib.sh christmas-draw-settings christmas-draw-rollback christmas-draw.service; do
+    if [[ -n "${CDR_SOURCE_DIR:-}" ]]; then
+      [[ -f "$CDR_SOURCE_DIR/proxmox/misc/$f" ]] && cp "$CDR_SOURCE_DIR/proxmox/misc/$f" "$dir/$f"
+    else
+      cdr_fetch_file "$tag" "proxmox/misc/$f" "$dir/$f" 2>/dev/null || rm -f "$dir/$f"
+    fi
+  done
+  return 0
+}
+
+# _cdr_install_helpers DIR: install the helper scripts found in DIR.
+_cdr_install_helpers() {
+  local entry name dest mode
+  for entry in "christmas-draw-lib.sh:$CDR_LIB_FILE:644" \
+    "christmas-draw-settings:$CDR_SETTINGS_CMD:755" \
+    "christmas-draw-rollback:$CDR_ROLLBACK_CMD:755"; do
+    IFS=: read -r name dest mode <<<"$entry"
+    [[ -f "$1/$name" ]] || continue
+    if ! install -o root -g root -m "$mode" "$1/$name" "$dest.new" || ! mv -f "$dest.new" "$dest"; then
+      cdr_err "Warning: could not refresh $dest."
+    fi
+  done
+}
+
+# cdr_update: update to the latest release (see the README). Status 0 when
+# up to date or updated; 1 when nothing changed or the old version was
+# restored.
+cdr_update() { cdr_shielded cdr_with_lock _cdr_update; }
+
+_cdr_update() {
+  local latest current rc=0 tmp backup
+  current="$(cdr_installed_version)"
+  latest="$(cdr_latest_version)" || rc=$?
+  if [[ $rc == 2 ]]; then
+    cdr_err "No release of christmas-draw found on GitHub; staying on ${current:-the installed version}."
+    return 1
+  elif [[ $rc != 0 ]]; then
+    return 1
+  fi
+  if ! cdr_is_newer "$latest" "$current"; then
+    echo "christmas-draw $current is up to date (latest release: $latest)."
+    return 0
+  fi
+  echo "Updating christmas-draw $current → $latest"
+  tmp="$(mktemp -d)" || return 1
+  # Everything is downloaded and checked before the app is stopped.
+  if ! cdr_fetch_release "$latest" "$tmp"; then
+    rm -rf "$tmp"
+    return 1
+  fi
+  _cdr_fetch_helpers "$latest" "$tmp"
+  cdr_service stop || true
+  if ! backup="$(cdr_backup)"; then
+    rm -rf "$tmp"
+    cdr_service start || true
+    return 1
+  fi
+  if install -o root -g root -m 755 "$tmp/christmas-draw" "$CDR_BIN.new" && mv -f "$CDR_BIN.new" "$CDR_BIN" &&
+    echo "$latest" >"$CDR_VERSION_FILE" &&
+    { [[ ! -f "$tmp/christmas-draw.service" ]] || { install -m 644 "$tmp/christmas-draw.service" "$CDR_UNIT_FILE" && systemctl daemon-reload; }; } &&
+    cdr_service start && cdr_health; then
+    _cdr_install_helpers "$tmp"
+    rm -rf "$tmp"
+    cdr_prune_backups
+    echo "christmas-draw updated to $latest (backup of $current in $backup)."
+    return 0
+  fi
+  rm -rf "$tmp"
+  cdr_err "christmas-draw $latest did not start; last service log lines:"
+  cdr_service_log 20 >&2
+  cdr_service stop || true
+  if _cdr_restore_binary "$backup" && _cdr_restore_db "$backup" && cdr_service start && cdr_health; then
+    # The backup equals what is running again: drop it, so a later rollback
+    # goes back to the version before this one.
+    rm -rf "$backup"
+    cdr_err "Restored christmas-draw $current."
+  else
+    cdr_err "Restoring christmas-draw $current failed too; the backup is in $backup."
+  fi
+  return 1
+}
+
+# cdr_rollback [--with-data] [--yes]: see christmas-draw-rollback.
+cdr_rollback() { cdr_shielded cdr_with_lock _cdr_rollback "$@"; }
+
+_cdr_rollback() {
+  local with_data=0 yes=0 a target tv when current pre
+  for a in "$@"; do
+    case "$a" in
+    --with-data) with_data=1 ;;
+    --yes) yes=1 ;;
+    *)
+      cdr_err "Unknown option: $a (use --with-data and/or --yes)"
+      return 2
+      ;;
+    esac
+  done
+  if ! target="$(cdr_latest_backup)"; then
+    cdr_err "No backup to roll back to."
+    return 1
+  fi
+  current="$(cdr_installed_version)"
+  tv="$(cat "$target/version")"
+  when="$(date -u -d "@$(stat -c %Y "$target/version")" '+%Y-%m-%d %H:%M UTC')"
+  echo "Rolling back christmas-draw ${current:-?} → ${tv:-?} (backup from $when)."
+  if [[ $with_data == 1 ]]; then
+    local warn="The database will be put back as it was on $when. Everything since then is lost: wish-list changes, the draw, and the records of greetings and results already sent, which could then be sent again."
+    echo "$warn"
+    if [[ $yes != 1 ]]; then
+      if ! cdr_can_prompt; then
+        cdr_err "Refusing to restore the database without confirmation (no terminal); add --yes to confirm."
+        return 1
+      fi
+      local ans=""
+      printf 'Type rollback to continue: ' >/dev/tty
+      IFS= read -r -t "$(cdr_field_timeout)" ans </dev/tty || true
+      if [[ "$ans" != rollback ]]; then
+        cdr_err "Cancelled; nothing was changed."
+        return 1
+      fi
+    fi
+  fi
+  cdr_service stop || true
+  # The current state becomes the newest backup: rolling back again undoes this.
+  if ! pre="$(cdr_backup)"; then
+    cdr_service start || true
+    return 1
+  fi
+  if _cdr_restore_binary "$target" &&
+    { [[ $with_data == 0 ]] || _cdr_restore_db "$target"; } &&
+    cdr_service start && cdr_health; then
+    # The target is now what runs: drop it so the next rollback is the undo.
+    rm -rf "$target"
+    cdr_prune_backups
+    echo "christmas-draw is now $tv$([[ $with_data == 1 ]] && echo ", with the database from $when")."
+    return 0
+  fi
+  cdr_err "christmas-draw $tv did not start; putting ${current:-the previous version} back."
+  cdr_service_log 20 >&2
+  cdr_service stop || true
+  if _cdr_restore_binary "$pre" && _cdr_restore_db "$pre" && cdr_service start && cdr_health; then
+    rm -rf "$pre"
+    cdr_err "Restored christmas-draw ${current:-?}."
+  else
+    cdr_err "Restoring failed too; the backups are in $CDR_BACKUP_DIR."
+  fi
+  return 1
+}
