@@ -1,0 +1,153 @@
+#!/usr/bin/env bash
+# christmas-draw-settings: change christmas-draw's settings in the container.
+#
+#   christmas-draw-settings              menu (edit config, SMS token, admin link)
+#   christmas-draw-settings edit         edit config.yaml in $EDITOR (default nano)
+#   christmas-draw-settings apply FILE   validate FILE, make it the config, restart
+#   christmas-draw-settings set-token    read the gsmservice token from stdin
+#   christmas-draw-settings clear-token  remove the gsmservice token
+#   christmas-draw-settings admin-link   show the admin link
+#
+# A config is only installed when `christmas-draw check` accepts it; if the app
+# then fails to start, the previous config is put back.
+set -uo pipefail
+if [[ $EUID -ne 0 ]]; then
+  echo "Run christmas-draw-settings as root." >&2
+  exit 1
+fi
+# shellcheck source=proxmox/misc/christmas-draw-lib.sh
+source /usr/local/lib/christmas-draw/christmas-draw-lib.sh
+
+# restart_checked: restart and wait for /healthz.
+restart_checked() {
+  cdr_service restart && cdr_health
+}
+
+# apply FILE: check, install, restart; restore the old config on failure.
+_apply() {
+  local new="$1" report prev
+  if ! report="$(cdr_check_config "$new")"; then
+    cdr_err "The config has problems; nothing was changed:"
+    printf '%s\n' "$report" >&2
+    return 1
+  fi
+  prev="$(mktemp "$CDR_CONFIG.prev.XXXXXX")" || return 1
+  cp -p "$CDR_CONFIG" "$prev" || return 1
+  local tmp
+  tmp="$(mktemp "$CDR_CONFIG.new.XXXXXX")" || return 1
+  if ! cat "$new" >"$tmp" || ! cdr_secure_etc_file "$tmp" || ! mv -f "$tmp" "$CDR_CONFIG"; then
+    rm -f "$tmp" "$prev"
+    return 1
+  fi
+  if restart_checked; then
+    rm -f "$prev"
+    # base_url may have changed: the creds file follows (same token).
+    cdr_write_creds || cdr_err "Warning: could not update $CDR_CREDS_FILE."
+    echo "Saved; christmas-draw restarted with the new config."
+    return 0
+  fi
+  cdr_err "christmas-draw did not start with the new config; putting the previous one back."
+  cdr_service_log 20 >&2
+  mv -f "$prev" "$CDR_CONFIG"
+  restart_checked >/dev/null 2>&1 || cdr_err "Warning: christmas-draw is not healthy with the previous config either."
+  return 1
+}
+cmd_apply() { cdr_with_lock _apply "$1"; }
+
+# edit: edit a copy, apply it when it passes; offer to edit again otherwise.
+cmd_edit() {
+  local work report
+  work="$(mktemp "$CDR_ETC_DIR/.config.edit.XXXXXX.yaml")" || return 1
+  chmod 600 "$work"
+  cp "$CDR_CONFIG" "$work"
+  while :; do
+    "${EDITOR:-nano}" "$work" </dev/tty >/dev/tty 2>&1 || true
+    if cmp -s "$work" "$CDR_CONFIG"; then
+      echo "No changes."
+      rm -f "$work"
+      return 0
+    fi
+    if report="$(cdr_check_config "$work")"; then
+      cmd_apply "$work"
+      local rc=$?
+      rm -f "$work"
+      return "$rc"
+    fi
+    cdr_show_message "The config has problems:"$'\n\n'"$report"
+    if ! cdr_ask_yesno "Edit again? (No discards your changes.)" y; then
+      rm -f "$work"
+      echo "Discarded; the config was not changed."
+      return 1
+    fi
+  done
+}
+
+_set_token() {
+  cdr_set_token "$1" && restart_checked && echo "Saved; christmas-draw restarted."
+}
+cmd_set_token() {
+  local tok
+  if [[ -t 0 ]]; then
+    tok="$(cdr_ask_input "gsmservice API token" "" secret)" || return 1
+  else
+    IFS= read -r tok || [[ -n "$tok" ]] || {
+      cdr_err "No token given on stdin."
+      return 1
+    }
+  fi
+  [[ -n "$tok" ]] || {
+    cdr_err "Empty token; use clear-token to remove it."
+    return 1
+  }
+  cdr_with_lock _set_token "$tok"
+}
+cmd_clear_token() { cdr_with_lock _set_token ""; }
+
+cmd_admin_link() {
+  sed -n 's/^Admin link: //p' "$CDR_CREDS_FILE" 2>/dev/null | grep . || {
+    cdr_err "No admin link saved yet in $CDR_CREDS_FILE."
+    return 1
+  }
+}
+
+menu() {
+  local choice
+  if ! cdr_use_whiptail; then
+    sed -n '3,9s/^# \{0,1\}//p' "$0" >&2
+    return 1
+  fi
+  while :; do
+    choice="$(cdr_whiptail "$(cdr_field_timeout)" --menu "christmas-draw settings" 16 72 5 \
+      edit "Edit config.yaml (people, couples, texts, dry_run…)" \
+      token "Set the gsmservice SMS token ($(cdr_has_token && echo set || echo not set))" \
+      clear "Remove the SMS token" \
+      link "Show the admin link" \
+      quit "Exit")" || return 0
+    case "$choice" in
+    edit) cmd_edit ;;
+    token) cmd_set_token ;;
+    clear) cmd_clear_token ;;
+    link) cdr_show_message "Admin link (keep it private):"$'\n\n'"$(cmd_admin_link 2>&1)" ;;
+    *) return 0 ;;
+    esac
+  done
+}
+
+case "${1:-}" in
+"") menu ;;
+edit) cmd_edit ;;
+apply)
+  [[ -n "${2:-}" && -f "$2" ]] || {
+    cdr_err "Usage: christmas-draw-settings apply FILE"
+    exit 2
+  }
+  cmd_apply "$2"
+  ;;
+set-token) cmd_set_token ;;
+clear-token) cmd_clear_token ;;
+admin-link) cmd_admin_link ;;
+*)
+  sed -n '3,9s/^# \{0,1\}//p' "$0" >&2
+  exit 2
+  ;;
+esac

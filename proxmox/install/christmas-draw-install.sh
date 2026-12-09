@@ -36,12 +36,8 @@ msg_info "Installing christmas-draw helpers"
 mkdir -p /usr/local/lib/christmas-draw
 fetch_misc christmas-draw-lib.sh /usr/local/lib/christmas-draw/christmas-draw-lib.sh 644
 fetch_misc christmas-draw.service /etc/systemd/system/christmas-draw.service 644
-for helper in christmas-draw-settings christmas-draw-rollback; do
-  if [[ -n "${CDR_SOURCE_DIR:-}" && ! -f "$CDR_SOURCE_DIR/proxmox/misc/$helper" ]]; then
-    continue
-  fi
-  fetch_misc "$helper" "/usr/local/bin/$helper" 755
-done
+fetch_misc christmas-draw-settings /usr/local/bin/christmas-draw-settings 755
+fetch_misc christmas-draw-rollback /usr/local/bin/christmas-draw-rollback 755
 # shellcheck source=proxmox/misc/christmas-draw-lib.sh
 source /usr/local/lib/christmas-draw/christmas-draw-lib.sh
 

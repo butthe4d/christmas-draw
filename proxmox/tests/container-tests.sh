@@ -75,6 +75,44 @@ check "install: no release → non-zero exit" test "$rc" -ne 0
 check "install: no release → message" grep -q "No release of christmas-draw yet" /tmp/install3.out
 set_latest v0.0.1
 
+# --- christmas-draw-settings -------------------------------------------------------
+check "settings: christmas-draw-settings installed" test -x /usr/local/bin/christmas-draw-settings
+PIDF=/run/stub-systemd/christmas-draw.pid
+pid_before="$(cat "$PIDF")"
+cp "$CFG" /tmp/bad.yaml
+sed -i -E 's#^base_url:.*#base_url: "ftp://nope"#' /tmp/bad.yaml
+sum_before="$(sha256sum "$CFG" | cut -d' ' -f1)"
+rc=0
+out="$(christmas-draw-settings apply /tmp/bad.yaml 2>&1 </dev/null)" || rc=$?
+check "settings: invalid config is not applied (exit)" test "$rc" -ne 0
+check "settings: invalid config shows the problem" grep -qi "base_url" <<<"$out"
+eq "settings: invalid config leaves the live config" "$sum_before" "$(sha256sum "$CFG" | cut -d' ' -f1)"
+eq "settings: invalid config does not restart" "$pid_before" "$(cat "$PIDF")"
+
+cp "$CFG" /tmp/good.yaml
+sed -i -E 's#^greeting:.*#greeting: "Hi {name}, new text: {link}"#; s#^base_url:.*#base_url: "https://draw.example.org"#' /tmp/good.yaml
+rc=0
+christmas-draw-settings apply /tmp/good.yaml >/tmp/settings.out 2>&1 </dev/null || rc=$?
+eq "settings: valid config applied (exit)" 0 "$rc"
+check "settings: valid config is live" grep -q "new text" "$CFG"
+check "settings: service restarted" test "$pid_before" != "$(cat "$PIDF")"
+eq "settings: healthy after apply" ok "$(curl -fsS http://127.0.0.1:8080/healthz)"
+eq "settings: config still root:christmas-draw 640" "root:christmas-draw 640" "$(stat -c '%U:%G %a' "$CFG")"
+eq "settings: base_url change rewrites creds with the same token" \
+  "Admin link: https://draw.example.org/admin/$TOKEN" "$(grep '^Admin link:' /root/christmas-draw.creds)"
+not_in "settings: admin token not in apply output" "$TOKEN" /tmp/settings.out
+
+rc=0
+printf 'new-tok-456\n' | christmas-draw-settings set-token >/tmp/settings-tok.out 2>&1 || rc=$?
+eq "settings: set-token exit" 0 "$rc"
+check "settings: set-token writes the env file" grep -q "new-tok-456" /etc/christmas-draw/christmas-draw.env
+not_in "settings: old token gone" "$SMS_TOKEN" /etc/christmas-draw/christmas-draw.env
+not_in "settings: token not in logs or output" "new-tok-456" "$CFG" /tmp/settings-tok.out /var/log/stub-systemd/christmas-draw.log
+eq "settings: env file still root:christmas-draw 640" "root:christmas-draw 640" "$(stat -c '%U:%G %a' /etc/christmas-draw/christmas-draw.env)"
+christmas-draw-settings clear-token >/dev/null 2>&1 </dev/null
+not_in "settings: clear-token removes it" "new-tok-456" /etc/christmas-draw/christmas-draw.env
+eq "settings: healthy after token changes" ok "$(curl -fsS http://127.0.0.1:8080/healthz)"
+
 # --- unit file is valid for systemd -----------------------------------------------
 if apt-get install -y -qq systemd >/dev/null 2>&1 && command -v systemd-analyze >/dev/null; then
   out="$(SYSTEMD_LOG_LEVEL=warning systemd-analyze verify "$UNIT" 2>&1)" && rc=0 || rc=$?
