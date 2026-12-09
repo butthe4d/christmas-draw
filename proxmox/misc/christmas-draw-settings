@@ -82,8 +82,35 @@ cmd_edit() {
   done
 }
 
+# _set_token VALUE: only when the config still passes with the new token;
+# if the app then fails to start, the previous env file is put back.
 _set_token() {
-  cdr_set_token "$1" && restart_checked && echo "Saved; christmas-draw restarted."
+  local new report prev
+  new="$(cdr_env_with_token "$1")" || return 1
+  if ! report="$(cdr_check_config "$CDR_CONFIG" "$new")"; then
+    rm -f "$new"
+    cdr_err "The config would not pass with this change; nothing was changed:"
+    printf '%s\n' "$report" >&2
+    return 1
+  fi
+  prev="$(mktemp "$CDR_ENV.prev.XXXXXX")" || {
+    rm -f "$new"
+    return 1
+  }
+  [[ -f "$CDR_ENV" ]] && cp -p "$CDR_ENV" "$prev"
+  mv -f "$new" "$CDR_ENV" || {
+    rm -f "$new" "$prev"
+    return 1
+  }
+  if restart_checked; then
+    rm -f "$prev"
+    echo "Saved; christmas-draw restarted."
+    return 0
+  fi
+  cdr_err "christmas-draw did not start after the change; putting the previous token back."
+  mv -f "$prev" "$CDR_ENV"
+  restart_checked >/dev/null 2>&1 || cdr_err "Warning: christmas-draw is not healthy with the previous token either."
+  return 1
 }
 cmd_set_token() {
   local tok

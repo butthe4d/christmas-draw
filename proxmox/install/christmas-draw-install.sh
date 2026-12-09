@@ -72,9 +72,21 @@ if ! cdr_fetch_release "$CDR_VERSION" "$dl"; then
   msg_error "Downloading christmas-draw $CDR_VERSION failed."
   exit 1
 fi
-# Re-run on an existing install: swap the binary with the app stopped.
+# Re-run on an existing install: the kept config must pass with the new
+# binary before anything stops; then back up and swap with the app stopped.
+if [[ -f "$CDR_CONFIG" ]] && ! report="$(CDR_BIN="$dl/christmas-draw" cdr_check_config "$CDR_CONFIG")"; then
+  rm -rf "$dl"
+  msg_error "The existing $CDR_CONFIG does not pass with $CDR_VERSION; nothing was changed:"
+  printf '%s\n' "$report" >&2
+  exit 1
+fi
 if systemctl is-active --quiet "$CDR_SERVICE" 2>/dev/null; then
   systemctl stop "$CDR_SERVICE"
+fi
+if [[ -f "$CDR_VERSION_FILE" && -x "$CDR_BIN" && -f "$CDR_CONFIG" ]]; then
+  backup="$(cdr_backup)" || exit 1
+  cdr_prune_backups
+  msg_ok "Backed up the previous installation to $backup"
 fi
 install -o root -g root -m 755 "$dl/christmas-draw" "$CDR_BIN.new" && mv -f "$CDR_BIN.new" "$CDR_BIN"
 rm -rf "$dl"

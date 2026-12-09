@@ -221,3 +221,11 @@ func TestVersion(t *testing.T) {
 		t.Fatalf("version created files: %v", entries)
 	}
 }
+
+// A stop (update, settings change) must not cut an SMS batch: the shutdown
+// grace has to outlast the batch's own detached timeout.
+func TestShutdownGraceCoversSMSBatch(t *testing.T) {
+	if shutdownGrace <= round.BatchTimeout {
+		t.Fatalf("shutdownGrace %v must exceed round.BatchTimeout %v", shutdownGrace, round.BatchTimeout)
+	}
+}

@@ -14,18 +14,16 @@ ExecStart=/opt/christmas-draw/christmas-draw serve -config /etc/christmas-draw/c
 Restart=on-failure
 RestartSec=5
 # On SIGTERM the app lets requests in flight (an SMS batch included) finish
-# for up to 15 s; never cut that short.
-TimeoutStopSec=120
+# for up to 2 min 15 s (shutdownGrace); never cut that short.
+TimeoutStopSec=150
 KillMode=mixed
 # stdout carries only the admin link on the very first start: keep it out of
 # the journal. Logs go to stderr and reach the journal as usual.
 StandardOutput=null
 StandardError=journal
+# No namespace sandboxing (PrivateTmp=, ProtectSystem=...): it can fail with
+# 226/NAMESPACE in unprivileged LXC containers.
 NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=yes
-ReadWritePaths=/var/lib/christmas-draw
 
 [Install]
 WantedBy=multi-user.target

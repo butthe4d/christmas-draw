@@ -19,6 +19,8 @@ run_update() { bash -c 'source /usr/local/lib/christmas-draw/christmas-draw-lib.
 backups() { find "$BK" -mindepth 1 -maxdepth 1 -type d | wc -l; }
 healthy() { [[ "$(curl -fsS http://127.0.0.1:8080/healthz 2>/dev/null)" == ok ]]; }
 
+# Start from no backups (the install tests leave one from a re-run).
+find "$BK" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 check "rollback: christmas-draw-rollback installed" test -x /usr/local/bin/christmas-draw-rollback
 
 # --- up to date -------------------------------------------------------------------

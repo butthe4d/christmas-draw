@@ -52,7 +52,8 @@ check "install: /usr/bin/update written" grep -q 'butthe4d-christmas-draw' /usr/
 
 UNIT=/etc/systemd/system/christmas-draw.service
 check "unit: StandardOutput=null" grep -qx 'StandardOutput=null' "$UNIT"
-check "unit: TimeoutStopSec=120" grep -qx 'TimeoutStopSec=120' "$UNIT"
+check "unit: TimeoutStopSec=150" grep -qx 'TimeoutStopSec=150' "$UNIT"
+check "unit: no namespace sandboxing (fails in unprivileged LXC)" bash -c '! grep -qE "^(ProtectSystem|ProtectHome|PrivateTmp)=" "$1"' _ "$UNIT"
 check "unit: KillMode=mixed" grep -qx 'KillMode=mixed' "$UNIT"
 check "unit: env file is optional" grep -qx 'EnvironmentFile=-/etc/christmas-draw/christmas-draw.env' "$UNIT"
 
@@ -112,6 +113,31 @@ eq "settings: env file still root:christmas-draw 640" "root:christmas-draw 640" 
 christmas-draw-settings clear-token >/dev/null 2>&1 </dev/null
 not_in "settings: clear-token removes it" "new-tok-456" /etc/christmas-draw/christmas-draw.env
 eq "settings: healthy after token changes" ok "$(curl -fsS http://127.0.0.1:8080/healthz)"
+
+# --- going live: token only in the env file, dry_run: false ---------------------
+printf 'live-tok-789\n' | christmas-draw-settings set-token >/dev/null 2>&1
+cp "$CFG" /tmp/live.yaml
+sed -i -E 's#^dry_run:.*#dry_run: false#; s#^base_url:.*#base_url: "https://live.example.org"#' /tmp/live.yaml
+rc=0
+christmas-draw-settings apply /tmp/live.yaml >/tmp/live.out 2>&1 </dev/null || rc=$?
+eq "settings: dry_run false with the token only in the env file is applied" 0 "$rc"
+check "settings: live config in place" grep -qE '^dry_run: false' "$CFG"
+eq "settings: creds follow base_url while live" \
+  "Admin link: https://live.example.org/admin/$TOKEN" "$(grep '^Admin link:' /root/christmas-draw.creds)"
+not_in "settings: token never copied into the config" "live-tok-789" "$CFG"
+rc=0
+christmas-draw-settings clear-token >/tmp/clear.out 2>&1 </dev/null || rc=$?
+check "settings: clear-token while live is refused" test "$rc" -ne 0
+check "settings: refused clear-token keeps the token" grep -q "live-tok-789" /etc/christmas-draw/christmas-draw.env
+eq "settings: healthy after refused clear-token" ok "$(curl -fsS http://127.0.0.1:8080/healthz)"
+
+# --- re-run install while live ------------------------------------------------------
+bk_before="$(find /var/backups/christmas-draw -mindepth 1 -maxdepth 1 -type d | wc -l)"
+rc=0
+run_install >/tmp/install4.out 2>&1 || rc=$?
+eq "install: re-run while live exit 0" 0 "$rc"
+eq "install: healthy after re-run while live" ok "$(curl -fsS http://127.0.0.1:8080/healthz)"
+eq "install: re-run backs up first" "$((bk_before + 1))" "$(find /var/backups/christmas-draw -mindepth 1 -maxdepth 1 -type d | wc -l)"
 
 # --- unit file is valid for systemd -----------------------------------------------
 if apt-get install -y -qq systemd >/dev/null 2>&1 && command -v systemd-analyze >/dev/null; then

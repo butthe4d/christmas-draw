@@ -34,6 +34,11 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
+// shutdownGrace is how long a stop waits for requests in flight. It outlasts
+// round.BatchTimeout so a stop never cuts an SMS batch between sending and
+// recording; the systemd unit's TimeoutStopSec is longer still.
+const shutdownGrace = round.BatchTimeout + 15*time.Second
+
 // version is set at release build time: -ldflags "-X main.version=vX.Y.Z".
 var version = "dev"
 
@@ -304,7 +309,7 @@ func listen(ctx context.Context, r *round.Round, cfg *config.Config, addr string
 	case <-ctx.Done():
 	}
 	log.Info("shutting down")
-	sctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	sctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
 	defer cancel()
 	return srv.Shutdown(sctx)
 }

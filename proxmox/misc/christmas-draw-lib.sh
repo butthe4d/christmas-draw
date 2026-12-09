@@ -252,8 +252,29 @@ cdr_secure_etc_file() {
   chmod 640 "$1" && chown "root:$CDR_USER" "$1"
 }
 
-# cdr_check_config FILE: christmas-draw check; prints its report.
-cdr_check_config() { "$CDR_BIN" check -config "$1" 2>&1; }
+# cdr_with_env [ENVFILE] -- CMD...: run CMD with the env file's variables
+# (the SMS token) exported, as systemd's EnvironmentFile= would. The file is
+# root-owned and written by cdr_quote, so sourcing it is safe.
+cdr_with_env() {
+  local envfile="$CDR_ENV"
+  if [[ "$1" != -- ]]; then envfile="$1"; fi
+  shift
+  [[ "$1" == -- ]] && shift
+  (
+    unset "$CDR_TOKEN_KEY"
+    if [[ -f "$envfile" ]]; then
+      set -a
+      # shellcheck source=/dev/null
+      . "$envfile"
+      set +a
+    fi
+    exec "$@"
+  )
+}
+
+# cdr_check_config FILE [ENVFILE]: christmas-draw check with the SMS token
+# from ENVFILE (default the live env file); prints its report.
+cdr_check_config() { cdr_with_env "${2:-$CDR_ENV}" -- "$CDR_BIN" check -config "$1" 2>&1; }
 
 # Quote an env-file value so systemd's EnvironmentFile= and a POSIX shell read
 # it identically (chomik-dl's format): 'value' when it has no single quote,
@@ -274,9 +295,10 @@ cdr_quote() {
   printf '"%s"' "$out"
 }
 
-# cdr_set_token VALUE: write (or with an empty VALUE remove) the SMS token in
-# the env file, keeping it root:christmas-draw 640.
-cdr_set_token() {
+# cdr_env_with_token VALUE: print the path of a new temp env file (next to
+# the live one, root:christmas-draw 640) holding the live file's other lines
+# and the token VALUE (none when empty). The caller moves or removes it.
+cdr_env_with_token() {
   local v="$1" tmp
   if [[ "$v" == *$'\n'* || "$v" == *$'\r'* ]]; then
     cdr_err "The token may not contain line breaks."
@@ -288,7 +310,19 @@ cdr_set_token() {
     [[ -f "$CDR_ENV" ]] && grep -v "^$CDR_TOKEN_KEY=" "$CDR_ENV"
     [[ -n "$v" ]] && printf '%s=%s\n' "$CDR_TOKEN_KEY" "$(cdr_quote "$v")"
   } >"$tmp"
-  cdr_secure_etc_file "$tmp" && mv -f "$tmp" "$CDR_ENV" || {
+  if ! cdr_secure_etc_file "$tmp"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  printf '%s' "$tmp"
+}
+
+# cdr_set_token VALUE: write (or with an empty VALUE remove) the SMS token in
+# the env file, keeping it root:christmas-draw 640.
+cdr_set_token() {
+  local tmp
+  tmp="$(cdr_env_with_token "$1")" || return 1
+  mv -f "$tmp" "$CDR_ENV" || {
     rm -f "$tmp"
     return 1
   }
@@ -301,7 +335,8 @@ cdr_has_token() { grep -q "^$CDR_TOKEN_KEY=" "$CDR_ENV" 2>/dev/null; }
 # root-owned database files the app cannot open.
 cdr_write_creds() {
   local link
-  if ! link="$(cdr_as_app_user "$CDR_BIN" admin-link -config "$CDR_CONFIG" -db "$CDR_DB" 2>/dev/null)"; then
+  if ! link="$(cdr_with_env -- setpriv --reuid="$CDR_USER" --regid="$CDR_USER" --init-groups \
+    "$CDR_BIN" admin-link -config "$CDR_CONFIG" -db "$CDR_DB" 2>/dev/null)"; then
     cdr_err "Could not read the admin link (christmas-draw admin-link failed)."
     return 1
   fi
