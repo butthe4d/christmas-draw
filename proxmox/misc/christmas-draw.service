@@ -1,0 +1,29 @@
+[Unit]
+Description=christmas-draw (family gift draw)
+Documentation=https://github.com/butthe4d/christmas-draw
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=christmas-draw
+Group=christmas-draw
+WorkingDirectory=/var/lib/christmas-draw
+EnvironmentFile=-/etc/christmas-draw/christmas-draw.env
+ExecStart=/opt/christmas-draw/christmas-draw serve -config /etc/christmas-draw/config.yaml -db /var/lib/christmas-draw/christmas-draw.db -addr :8080
+Restart=on-failure
+RestartSec=5
+# On SIGTERM the app lets requests in flight (an SMS batch included) finish
+# for up to 2 min 15 s (shutdownGrace); never cut that short.
+TimeoutStopSec=150
+KillMode=mixed
+# stdout carries only the admin link on the very first start: keep it out of
+# the journal. Logs go to stderr and reach the journal as usual.
+StandardOutput=null
+StandardError=journal
+# No namespace sandboxing (PrivateTmp=, ProtectSystem=...): it can fail with
+# 226/NAMESPACE in unprivileged LXC containers.
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

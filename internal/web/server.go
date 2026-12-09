@@ -7,6 +7,7 @@ import (
 	"embed"
 	"errors"
 	"html/template"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -43,6 +44,10 @@ func NewServer(r *round.Round, cfg *config.Config) http.Handler {
 	static, _ := fs.Sub(staticFS, "static")
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		io.WriteString(w, "ok\n")
+	})
 	mux.HandleFunc("GET /p/{token}", s.personPage)
 	mux.HandleFunc("POST /p/{token}/items", s.personAdd)
 	mux.HandleFunc("POST /p/{token}/items/{id}", s.personUpdate)

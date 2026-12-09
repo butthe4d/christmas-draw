@@ -210,14 +210,15 @@ func (r *Round) withoutItems(ctx context.Context) ([]store.Person, error) {
 	return out, nil
 }
 
-// batchTimeout bounds a detached send/record/state-write sequence.
-const batchTimeout = 2 * time.Minute
+// BatchTimeout bounds a detached send/record/state-write sequence. The
+// server's shutdown grace must outlast it (cmd/christmas-draw).
+const BatchTimeout = 2 * time.Minute
 
 // detach returns a context that survives the client going away (phone locks,
 // tunnel drops): once SMS go out, recording them and advancing the state must
 // finish. Call it after the state check, never before.
 func detach(ctx context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(ctx), batchTimeout)
+	return context.WithTimeout(context.WithoutCancel(ctx), BatchTimeout)
 }
 
 // requireState returns ErrWrongState unless the current state is one of ok.

@@ -136,7 +136,7 @@
   "admin.flash.wrong_state": "Ta czynność nie jest możliwa w obecnym stanie. Nic nie wysłano.",
   "admin.flash.error": "Coś poszło nie tak. Sprawdź stan poniżej, zanim spróbujesz ponownie.",
   "admin.flash.failed": "Nie udało się dla",
-  "cli.usage": "Użycie: christmas-draw [serve|check|reset|admin-link|demo] [-config PLIK] [-db PLIK] [-addr ADRES] [-yes] [-dir KATALOG] [-stage collecting|delivered]",
+  "cli.usage": "Użycie: christmas-draw [serve|check|reset|admin-link|demo|version] [-config PLIK] [-db PLIK] [-addr ADRES] [-yes] [-dir KATALOG] [-stage collecting|delivered]",
   "cli.unknown_command": "Nieznane polecenie \"{command}\".",
   "cli.error": "Błąd: {error}",
   "cli.person_line": "{name}: {phone}",

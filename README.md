@@ -90,6 +90,48 @@ does not run as root (uid 65532), so `/data` must be writable by that user:
 `chown 65532:65532` a bind-mounted directory, as above. A named volume
 (`-v christmas-draw-data:/data`) inherits the right ownership from the image.
 
+### Proxmox (community-script style)
+
+On the Proxmox host shell:
+
+```sh
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/butthe4d/christmas-draw/main/proxmox/ct/christmas-draw.sh)"
+```
+
+It shows the usual community-scripts menus (default or advanced: CPU, RAM,
+disk, network) and creates an unprivileged Debian 13 container (1 vCPU,
+512 MB RAM, 2 GB disk) with christmas-draw from the latest GitHub Release
+running on port 8080. It asks for the public address (`base_url`), the
+language, the default country code, your phone (for the SMS test) and,
+optionally, the gsmservice token. The config starts from
+`config.example.yaml` with **`dry_run: true` and the sample people**:
+replace them before going live.
+
+The admin link is shown at the end (on a live terminal) and saved in
+`/root/christmas-draw.creds`: `pct exec <CTID> -- cat /root/christmas-draw.creds`.
+
+Inside the container:
+
+| Command | What it does |
+|---|---|
+| `christmas-draw-settings` | Menu: edit `config.yaml` in nano (applied only if `christmas-draw check` passes, then the app restarts), set or remove the SMS token, show the admin link. |
+| `update` | Installs the newest GitHub Release if there is one. Backs up first and puts the old version back by itself if the new one does not start. |
+| `christmas-draw-rollback` | Undoes the last update: puts back the previous binary. Your data stays as it is. Running it again undoes the rollback. |
+| `christmas-draw-rollback --with-data` | Also puts back the database from before the update. **Everything since then is lost**, including the records of greetings and results already sent, so they could be sent again. Asks you to type `rollback` (or pass `--yes`). |
+
+Where things live: binary `/opt/christmas-draw/christmas-draw`, config
+`/etc/christmas-draw/config.yaml`, SMS token `/etc/christmas-draw/christmas-draw.env`
+(both readable only by root and the app), database and `dry-run.log` in
+`/var/lib/christmas-draw`, backups (last 3) in `/var/backups/christmas-draw`,
+service `christmas-draw.service` (`journalctl -u christmas-draw`).
+
+The install fails until the repository has a release. To publish one, tag
+`main` and push the tag; GitHub Actions builds the amd64 and arm64 binaries:
+
+```sh
+git tag v1.0.0 && git push origin v1.0.0
+```
+
 ## 3. Config reference
 
 See `config.example.yaml`. Unknown keys are rejected, so typos do not silently

@@ -206,3 +206,26 @@ func TestResetRemovesDryRunLog(t *testing.T) {
 		t.Fatal("reset without a log failed")
 	}
 }
+
+func TestVersion(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	code, out, errOut := exec([]string{"version"}, "")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	if out != "dev\n" {
+		t.Fatalf("got %q", out)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("version created files: %v", entries)
+	}
+}
+
+// A stop (update, settings change) must not cut an SMS batch: the shutdown
+// grace has to outlast the batch's own detached timeout.
+func TestShutdownGraceCoversSMSBatch(t *testing.T) {
+	if shutdownGrace <= round.BatchTimeout {
+		t.Fatalf("shutdownGrace %v must exceed round.BatchTimeout %v", shutdownGrace, round.BatchTimeout)
+	}
+}
