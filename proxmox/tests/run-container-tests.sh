@@ -20,13 +20,18 @@ read -r -a run_opts <<<"${CD_DOCKER_RUN_OPTS:---security-opt apparmor=unconfined
 ct="cdr-ct-test-$$"
 rel="$(mktemp -d)"
 
+# Never changes the exit status. Files the container wrote into $rel belong
+# to its root, which a non-root runner (GitHub Actions) cannot delete: remove
+# them from inside the container first.
 cleanup() {
   if [[ "${CD_KEEP:-0}" == "1" ]]; then
     echo "Kept container: $ct (releases in $rel)"
   else
+    docker exec "$ct" find /rel -mindepth 1 -delete >/dev/null 2>&1 || true
     docker rm -f "$ct" >/dev/null 2>&1 || true
-    rm -rf "$rel"
+    rm -rf "$rel" 2>/dev/null || echo "Warning: could not remove $rel" >&2
   fi
+  return 0
 }
 trap cleanup EXIT
 
