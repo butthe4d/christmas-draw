@@ -34,6 +34,9 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
+// version is set at release build time: -ldflags "-X main.version=vX.Y.Z".
+var version = "dev"
+
 type options struct {
 	config, db, addr string
 	yes              bool
@@ -47,6 +50,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		cmd, args = args[0], args[1:]
 	}
 	switch cmd {
+	case "version":
+		fmt.Fprintln(stdout, version)
+		return 0
 	case "serve", "check", "reset", "admin-link", "demo":
 	default:
 		fmt.Fprintln(stderr, locale.M("cli.unknown_command", "command", cmd).In(defaultLang))

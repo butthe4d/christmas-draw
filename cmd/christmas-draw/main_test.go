@@ -206,3 +206,18 @@ func TestResetRemovesDryRunLog(t *testing.T) {
 		t.Fatal("reset without a log failed")
 	}
 }
+
+func TestVersion(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	code, out, errOut := exec([]string{"version"}, "")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	if out != "dev\n" {
+		t.Fatalf("got %q", out)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("version created files: %v", entries)
+	}
+}
