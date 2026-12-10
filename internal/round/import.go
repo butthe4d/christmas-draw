@@ -14,15 +14,17 @@ import (
 
 // ImportEntry is one line of a wish-list preset: a person and their items.
 type ImportEntry struct {
-	Line  int
-	Name  string
-	Items []ItemInput
+	Line    int
+	Name    string
+	Items   []ItemInput
+	OwnIdea bool // the line says the giver's own idea is welcome
 }
 
 // ImportCount is how many items an import gives (or would give) a person.
 type ImportCount struct {
-	Name  string
-	Items int
+	Name    string
+	Items   int
+	OwnIdea bool
 }
 
 // ImportResult lists, in file order, who gets items and who is skipped
@@ -46,10 +48,9 @@ func isOwnIdea(s string) bool {
 }
 
 // ParseWishes reads a preset: one line per person, "Name: wish, wish, ...".
-// Blank lines and lines starting with # are ignored. An own-idea phrase is not an item: it becomes the
-// note of the person's last wish, or, when it is their only wish, an item of
-// its own (titles and note in lang).
-func ParseWishes(text, lang string) ([]ImportEntry, []locale.Msg) {
+// Blank lines and lines starting with # are ignored. An own-idea phrase is
+// not an item: it sets OwnIdea, shown after the person's list.
+func ParseWishes(text string) ([]ImportEntry, []locale.Msg) {
 	var entries []ImportEntry
 	var probs []locale.Msg
 	seen := map[string]bool{}
@@ -77,14 +78,7 @@ func ParseWishes(text, lang string) ([]ImportEntry, []locale.Msg) {
 				items = append(items, ItemInput{Title: w})
 			}
 		}
-		if ownIdea {
-			note := locale.T(lang, "import.own_idea_note", nil)
-			if len(items) == 0 {
-				items = []ItemInput{{Title: locale.T(lang, "import.own_idea_title", nil)}}
-			}
-			items[len(items)-1].Note = note
-		}
-		if len(items) == 0 {
+		if len(items) == 0 && !ownIdea {
 			probs = append(probs, locale.M("import.line_no_wishes", "line", n))
 			continue
 		}
@@ -93,7 +87,7 @@ func ParseWishes(text, lang string) ([]ImportEntry, []locale.Msg) {
 			continue
 		}
 		seen[name] = true
-		entries = append(entries, ImportEntry{Line: i + 1, Name: name, Items: items})
+		entries = append(entries, ImportEntry{Line: i + 1, Name: name, Items: items, OwnIdea: ownIdea})
 	}
 	if len(entries) == 0 && len(probs) == 0 {
 		probs = append(probs, locale.M("import.empty"))
@@ -101,8 +95,8 @@ func ParseWishes(text, lang string) ([]ImportEntry, []locale.Msg) {
 	return entries, probs
 }
 
-// ImportWishes gives each entry's person the entry's items, skipping people
-// whose list is not empty. Names must match the people in the database.
+// ImportWishes gives each entry's person the entry's items (and own-idea
+// mark), skipping people whose list is not empty (items or the mark). Names must match the people in the database.
 // Nothing is written when there are problems or when apply is false (a
 // preview); otherwise all items are added in one transaction. Lists must be
 // editable (ErrNotEditable otherwise), as on the person page. Not affected by
@@ -132,8 +126,9 @@ func (r *Round) ImportWishes(ctx context.Context, entries []ImportEntry, apply b
 	}
 	lang := r.cfg.Language
 	type add struct {
-		person store.Person
-		items  []ItemInput
+		person  store.Person
+		items   []ItemInput
+		ownIdea bool
 	}
 	var adds []add
 	var probs []locale.Msg
@@ -160,12 +155,12 @@ func (r *Round) ImportWishes(ctx context.Context, entries []ImportEntry, apply b
 		if bad {
 			continue
 		}
-		if counts[p.ID] > 0 {
+		if counts[p.ID] > 0 || p.OwnIdea {
 			res.Skipped = append(res.Skipped, e.Name)
 			continue
 		}
-		adds = append(adds, add{p, valid})
-		res.Added = append(res.Added, ImportCount{Name: e.Name, Items: len(valid)})
+		adds = append(adds, add{p, valid, e.OwnIdea})
+		res.Added = append(res.Added, ImportCount{Name: e.Name, Items: len(valid), OwnIdea: e.OwnIdea})
 	}
 	if len(probs) > 0 {
 		return ImportResult{}, probs, nil
@@ -177,6 +172,11 @@ func (r *Round) ImportWishes(ctx context.Context, entries []ImportEntry, apply b
 		for _, a := range adds {
 			for _, in := range a.items {
 				if _, err := tx.AddItem(ctx, store.Item{PersonID: a.person.ID, Title: in.Title, Link: in.Link, Note: in.Note}); err != nil {
+					return err
+				}
+			}
+			if a.ownIdea {
+				if err := tx.SetOwnIdea(ctx, a.person.ID, true); err != nil {
 					return err
 				}
 			}

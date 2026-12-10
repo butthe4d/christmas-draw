@@ -132,9 +132,9 @@ out="$(christmas-draw-settings import /tmp/wishes.txt 2>&1 </dev/null)" || rc=$?
 eq "import: exit 0" 0 "$rc"
 eq "import: Maciej got 2 wishes" 2 "$(items_of Maciej)"
 eq "import: Ania got 1 wish" 1 "$(items_of Ania)"
-eq "import: own idea became the note of the last wish" "Mile widziany też własny pomysł" \
+eq "import: own idea marks the person, not a wish" "1|" \
   "$(setpriv --reuid=christmas-draw --regid=christmas-draw --init-groups sqlite3 /var/lib/christmas-draw/christmas-draw.db \
-    "SELECT note FROM items WHERE title = 'woda po goleniu';")"
+    "SELECT p.own_idea || '|' || i.note FROM items i JOIN people p ON p.id = i.person_id WHERE i.title = 'woda po goleniu';")"
 eq "import: healthy afterwards" ok "$(curl -fsS http://127.0.0.1:8080/healthz)"
 eq "import: database still owned by the app user" christmas-draw "$(stat -c '%U' /var/lib/christmas-draw/christmas-draw.db)"
 rc=0

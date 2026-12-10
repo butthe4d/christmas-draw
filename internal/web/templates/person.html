@@ -21,7 +21,8 @@
 <ul class="wishes">
 {{range .Items}}<li>{{template "wish" .}}</li>
 {{end}}</ul>
-{{else}}<p class="letter-empty">{{t "person.letter_empty" "name" .Name}}</p>{{end}}
+{{else if not .OwnIdea}}<p class="letter-empty">{{t "person.letter_empty" "name" .Name}}</p>{{end}}
+{{if .OwnIdea}}<p class="own-idea">{{t "person.own_idea"}}</p>{{end}}
 </section>
 {{end}}
 
@@ -47,6 +48,13 @@
 </li>
 {{end}}</ol>
 {{else}}<p class="muted">{{t "person.empty"}}</p>{{end}}
+
+{{if .View.Editable}}
+<form method="post" action="/p/{{.Token}}/own-idea" class="own-idea-form">
+<label class="confirm"><input type="checkbox" name="own_idea" value="yes"{{if .View.OwnIdea}} checked{{end}}> {{t "person.own_idea"}}</label>
+<button type="submit" class="secondary">{{t "person.own_idea_save"}}</button>
+</form>
+{{else if .View.OwnIdea}}<p class="own-idea">{{t "person.own_idea"}}</p>{{end}}
 
 {{if .View.Editable}}
 <form method="post" action="/p/{{.Token}}/items" class="item-form add">

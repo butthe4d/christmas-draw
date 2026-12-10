@@ -192,6 +192,7 @@ func (r *Round) ungreeted(ctx context.Context) ([]store.Person, error) {
 	return out, nil
 }
 
+// withoutItems lists people with an empty list: no items and no own-idea mark.
 func (r *Round) withoutItems(ctx context.Context) ([]store.Person, error) {
 	all, err := r.st.People(ctx)
 	if err != nil {
@@ -203,7 +204,7 @@ func (r *Round) withoutItems(ctx context.Context) ([]store.Person, error) {
 	}
 	var out []store.Person
 	for _, p := range all {
-		if counts[p.ID] == 0 {
+		if counts[p.ID] == 0 && !p.OwnIdea {
 			out = append(out, p)
 		}
 	}

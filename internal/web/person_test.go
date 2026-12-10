@@ -216,3 +216,47 @@ func TestStaticNoListing(t *testing.T) {
 		}
 	}
 }
+
+// The own-idea mark is toggled on the person's page and shown after the
+// whole list (not inside the last wish), also in the giver's letter.
+func TestOwnIdea(t *testing.T) {
+	e := newEnv(t, baseYAML)
+	label := `name="own_idea"`
+	pill := `<p class="own-idea">` + locale.T("en", "person.own_idea", nil) + `</p>`
+	for name, tok := range e.tokens {
+		p := "/p/" + tok
+		if w := e.post(p+"/own-idea", url.Values{"own_idea": {"yes"}}); w.Code != 303 {
+			t.Fatalf("%s: set %d", name, w.Code)
+		}
+		body := e.get(p).Body.String()
+		if !strings.Contains(body, label) || !strings.Contains(body, `value="yes" checked`) {
+			t.Fatalf("%s: box not ticked", name)
+		}
+	}
+	tok := e.tokens["Maciej"]
+	if w := e.post("/p/"+tok+"/own-idea", url.Values{}); w.Code != 303 {
+		t.Fatalf("clear %d", w.Code)
+	}
+	if strings.Contains(e.get("/p/"+tok).Body.String(), `value="yes" checked`) {
+		t.Fatal("not cleared")
+	}
+	if w := e.post("/p/AAAAAAAAAAAAAAAA/own-idea", url.Values{"own_idea": {"yes"}}); w.Code != 404 {
+		t.Fatalf("unknown token %d", w.Code)
+	}
+
+	deliver(t, e)
+	v, _ := e.r.PersonView(context.Background(), tok)
+	body := e.get("/p/" + tok).Body.String()
+	letter := body[strings.Index(body, `class="letter"`):strings.Index(body, `class="sheet"`)]
+	end := strings.Index(letter, "</ul>")
+	if v.Receiver.Name == "Maciej" || end < 0 || !strings.Contains(letter[end:], pill) {
+		t.Fatalf("own idea not after the receiver's list:\n%s", letter)
+	}
+	if strings.Contains(body, label) {
+		t.Fatal("toggle shown while frozen")
+	}
+	if w := e.post("/p/"+tok+"/own-idea", url.Values{"own_idea": {"yes"}}); w.Code != 200 ||
+		!strings.Contains(w.Body.String(), locale.T("en", "person.frozen_error", nil)) {
+		t.Fatalf("frozen set %d", w.Code)
+	}
+}

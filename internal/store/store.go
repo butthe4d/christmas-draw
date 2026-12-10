@@ -9,6 +9,8 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite"
+
+	"github.com/butthe4d/christmas-draw/internal/locale"
 )
 
 var ErrNotFound = errors.New("not found")
@@ -17,6 +19,7 @@ type Person struct {
 	ID                 int64
 	Name, Phone, Token string
 	Greeted            bool
+	OwnIdea            bool // "your own idea also welcome", shown after the wish list
 }
 
 type Item struct {
@@ -40,7 +43,8 @@ CREATE TABLE IF NOT EXISTS people (
 	name TEXT NOT NULL UNIQUE,
 	phone TEXT NOT NULL,
 	token TEXT NOT NULL UNIQUE,
-	greeted INTEGER NOT NULL DEFAULT 0
+	greeted INTEGER NOT NULL DEFAULT 0,
+	own_idea INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS items (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -92,7 +96,54 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("create schema: %w", err)
 	}
+	if err := migrate(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate schema: %w", err)
+	}
 	return &Store{db: db, q: db}, nil
+}
+
+// migrate adds columns that databases created by older versions lack.
+func migrate(db *sql.DB) error {
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('people') WHERE name='own_idea'`).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		tx, err := db.Begin()
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		if _, err := tx.Exec(`ALTER TABLE people ADD COLUMN own_idea INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return err
+		}
+		if err := convertOwnIdeaNotes(tx); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
+	return nil
+}
+
+// convertOwnIdeaNotes moves the own-idea marker that wish-list imports of
+// older versions wrote into items (the note on the last wish, or an item of
+// its own) onto the person.
+func convertOwnIdeaNotes(tx *sql.Tx) error {
+	for _, lang := range locale.Available() {
+		note := locale.T(lang, "import.own_idea_note", nil)
+		title := locale.T(lang, "import.own_idea_title", nil)
+		if _, err := tx.Exec(`UPDATE people SET own_idea=1 WHERE id IN (SELECT person_id FROM items WHERE note=?)`, note); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM items WHERE note=? AND title=?`, note, title); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`UPDATE items SET note='' WHERE note=?`, note); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) Close() error {
@@ -143,7 +194,7 @@ func (s *Store) SetMeta(ctx context.Context, key, value string) error {
 }
 
 func (s *Store) People(ctx context.Context) ([]Person, error) {
-	rows, err := s.q.QueryContext(ctx, `SELECT id,name,phone,token,greeted FROM people ORDER BY id`)
+	rows, err := s.q.QueryContext(ctx, `SELECT id,name,phone,token,greeted,own_idea FROM people ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +202,7 @@ func (s *Store) People(ctx context.Context) ([]Person, error) {
 	var out []Person
 	for rows.Next() {
 		var p Person
-		if err := rows.Scan(&p.ID, &p.Name, &p.Phone, &p.Token, &p.Greeted); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Phone, &p.Token, &p.Greeted, &p.OwnIdea); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -161,8 +212,8 @@ func (s *Store) People(ctx context.Context) ([]Person, error) {
 
 func (s *Store) PersonByToken(ctx context.Context, token string) (Person, error) {
 	var p Person
-	err := s.q.QueryRowContext(ctx, `SELECT id,name,phone,token,greeted FROM people WHERE token=?`, token).
-		Scan(&p.ID, &p.Name, &p.Phone, &p.Token, &p.Greeted)
+	err := s.q.QueryRowContext(ctx, `SELECT id,name,phone,token,greeted,own_idea FROM people WHERE token=?`, token).
+		Scan(&p.ID, &p.Name, &p.Phone, &p.Token, &p.Greeted, &p.OwnIdea)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Person{}, ErrNotFound
 	}
@@ -209,6 +260,14 @@ func (s *Store) SetGreeted(ctx context.Context, id int64, greeted bool) error {
 }
 
 // DeletePerson cascades items and pairs; messages.person_id becomes NULL.
+func (s *Store) SetOwnIdea(ctx context.Context, id int64, on bool) error {
+	v := 0
+	if on {
+		v = 1
+	}
+	return s.exec1(ctx, `UPDATE people SET own_idea=? WHERE id=?`, v, id)
+}
+
 func (s *Store) DeletePerson(ctx context.Context, id int64) error {
 	return s.exec1(ctx, `DELETE FROM people WHERE id=?`, id)
 }
