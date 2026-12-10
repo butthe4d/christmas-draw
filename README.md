@@ -211,10 +211,12 @@ Ania: książka, kubek
 ```
 
 Each wish becomes an item with just a title. "pomysł własny", "własny pomysł"
-or "own idea" is not an item: it becomes the note "Mile widziany też własny
-pomysł" / "Your own idea also welcome" on the person's last wish (or, if it is
-their only wish, an item of its own). Blank lines and lines starting with `#`
-are ignored.
+or "own idea" is not an item: it adds "Mile widziany też własny pomysł" /
+"Your own idea also welcome" after the person's list (a line with only that
+phrase is fine). People can tick or untick this on their own page too. (Lists imported by
+v1.1.0 or v1.2.0, where it was a note on the last wish, are converted when
+the new version first opens the database.) Blank
+lines and lines starting with `#` are ignored.
 
 ```sh
 ./christmas-draw import-wishes -check wishes.txt   # shows what would be added

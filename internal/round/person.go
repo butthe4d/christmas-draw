@@ -24,13 +24,15 @@ func (e *ItemError) Is(target error) bool { return target == ErrInvalidItem }
 type ItemInput struct{ Title, Link, Note string }
 
 type ReceiverView struct {
-	Name  string
-	Items []store.Item
+	Name    string
+	Items   []store.Item
+	OwnIdea bool
 }
 
 type PersonView struct {
 	Name     string
 	Items    []store.Item
+	OwnIdea  bool // "your own idea also welcome", shown after the list
 	Editable bool
 	Receiver *ReceiverView // non-nil only in Delivered|ChangePending
 }
@@ -57,7 +59,7 @@ func (r *Round) PersonPreview(ctx context.Context, id int64) (PersonView, error)
 		if err != nil {
 			return PersonView{}, err
 		}
-		return PersonView{Name: p.Name, Items: items}, nil
+		return PersonView{Name: p.Name, Items: items, OwnIdea: p.OwnIdea}, nil
 	}
 	return PersonView{}, store.ErrNotFound
 }
@@ -78,7 +80,7 @@ func (r *Round) PersonView(ctx context.Context, token string) (PersonView, error
 	if err != nil {
 		return PersonView{}, err
 	}
-	v := PersonView{Name: p.Name, Items: items, Editable: r.editable(state)}
+	v := PersonView{Name: p.Name, Items: items, OwnIdea: p.OwnIdea, Editable: r.editable(state)}
 	if state != Delivered && state != ChangePending {
 		return v, nil
 	}
@@ -100,7 +102,7 @@ func (r *Round) PersonView(ctx context.Context, token string) (PersonView, error
 			if err != nil {
 				return PersonView{}, err
 			}
-			v.Receiver = &ReceiverView{Name: q.Name, Items: ritems}
+			v.Receiver = &ReceiverView{Name: q.Name, Items: ritems, OwnIdea: q.OwnIdea}
 		}
 	}
 	return v, nil
@@ -181,4 +183,15 @@ func (r *Round) DeleteItem(ctx context.Context, token string, id int64) error {
 		return err
 	}
 	return r.st.DeleteItem(ctx, p.ID, id)
+}
+
+// SetOwnIdea sets whether the person also welcomes the giver's own idea.
+func (r *Round) SetOwnIdea(ctx context.Context, token string, on bool) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	p, err := r.editPerson(ctx, token)
+	if err != nil {
+		return err
+	}
+	return r.st.SetOwnIdea(ctx, p.ID, on)
 }

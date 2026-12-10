@@ -52,6 +52,7 @@ func NewServer(r *round.Round, cfg *config.Config) http.Handler {
 	mux.HandleFunc("POST /p/{token}/items", s.personAdd)
 	mux.HandleFunc("POST /p/{token}/items/{id}", s.personUpdate)
 	mux.HandleFunc("POST /p/{token}/items/{id}/delete", s.personDelete)
+	mux.HandleFunc("POST /p/{token}/own-idea", s.personOwnIdea)
 	mux.HandleFunc("GET /admin/{token}", s.admin(s.adminPage))
 	mux.HandleFunc("POST /admin/{token}/greetings", s.admin(s.adminGreetings))
 	mux.HandleFunc("POST /admin/{token}/reminders", s.admin(s.adminReminders))
@@ -277,4 +278,9 @@ func (s *server) personDelete(w http.ResponseWriter, req *http.Request) {
 		err = s.r.DeleteItem(req.Context(), req.PathValue("token"), id)
 	}
 	s.afterPost(w, req, err, round.ItemInput{}, 0)
+}
+
+func (s *server) personOwnIdea(w http.ResponseWriter, req *http.Request) {
+	on := req.PostFormValue("own_idea") == "yes"
+	s.afterPost(w, req, s.r.SetOwnIdea(req.Context(), req.PathValue("token"), on), round.ItemInput{}, 0)
 }

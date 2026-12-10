@@ -25,6 +25,9 @@ const (
 	stageDelivered  = "delivered"
 )
 
+// demoOwnIdea are the people who also welcome the giver's own idea.
+var demoOwnIdea = map[string]bool{"Piotr": true, "Ania": true}
+
 // demoWishes are the sample wish lists, one per person in config.example.yaml.
 // Titles include Polish letters and an emoji to show how SMS text is cleaned.
 var demoWishes = map[string][]round.ItemInput{
@@ -129,6 +132,11 @@ func seedDemo(ctx context.Context, dir, stage, addr string) (*round.Round, *conf
 	for _, p := range people {
 		for _, it := range demoWishes[p.Name] {
 			if err := seed.AddItem(ctx, p.Token, it); err != nil {
+				return fail(err)
+			}
+		}
+		if demoOwnIdea[p.Name] {
+			if err := seed.SetOwnIdea(ctx, p.Token, true); err != nil {
 				return fail(err)
 			}
 		}

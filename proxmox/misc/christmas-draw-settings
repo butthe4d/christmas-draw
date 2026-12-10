@@ -163,7 +163,7 @@ cmd_import_edit() {
   local work out
   work="$(mktemp /root/.christmas-draw-wishes.XXXXXX)" || return 1
   printf '%s\n' "# One line per person: Name: wish, wish, ..." \
-    "# Names exactly as in config.yaml. \"pomysł własny\" / \"own idea\" becomes a note." \
+    "# Names exactly as in config.yaml. \"pomysł własny\" / \"own idea\" is shown after the list." \
     "# People whose list is not empty are skipped. Lines starting with # are ignored." >"$work"
   "${EDITOR:-nano}" "$work" </dev/tty >/dev/tty 2>&1 || true
   if ! out="$(import_wishes -check "$work" 2>&1)"; then

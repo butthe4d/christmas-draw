@@ -38,7 +38,7 @@ func runImportWishes(o options, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, locale.M("cli.error", "error", err.Error()).In(lang))
 		return 1
 	}
-	entries, probs := round.ParseWishes(string(text), lang)
+	entries, probs := round.ParseWishes(string(text))
 	if len(probs) > 0 {
 		for _, p := range probs {
 			fmt.Fprintln(stderr, p.In(lang))
@@ -75,17 +75,21 @@ func runImportWishes(o options, stdin io.Reader, stdout, stderr io.Writer) int {
 		key = "cli.import_would_add"
 	}
 	// Report in file order: added and skipped people interleave.
-	added := map[string]int{}
+	added := map[string]round.ImportCount{}
 	for _, a := range res.Added {
-		added[a.Name] = a.Items
+		added[a.Name] = a
 	}
 	skipped := map[string]bool{}
 	for _, n := range res.Skipped {
 		skipped[n] = true
 	}
 	for _, e := range entries {
-		if n, ok := added[e.Name]; ok {
-			fmt.Fprintln(stdout, locale.M(key, "name", e.Name, "count", strconv.Itoa(n)).In(lang))
+		if a, ok := added[e.Name]; ok {
+			line := locale.M(key, "name", e.Name, "count", strconv.Itoa(a.Items)).In(lang)
+			if a.OwnIdea {
+				line += locale.T(lang, "cli.import_plus_own_idea", nil)
+			}
+			fmt.Fprintln(stdout, line)
 		} else if skipped[e.Name] {
 			fmt.Fprintln(stdout, locale.M("cli.import_skipped", "name", e.Name).In(lang))
 		}

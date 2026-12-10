@@ -248,11 +248,11 @@ func TestImportWishesCommand(t *testing.T) {
 	seed(t, cfg, db)
 
 	code, out, errOut := exec(append(args, "-check", preset), "")
-	if code != 0 || out != "Maciej: 1 wishes would be added\nAnia: 1 wishes would be added\nCheck only: nothing was saved.\n" {
+	if code != 0 || out != "Maciej: 1 wishes would be added, plus \"your own idea also welcome\"\nAnia: 1 wishes would be added\nCheck only: nothing was saved.\n" {
 		t.Fatalf("check: code=%d out=%q err=%q", code, out, errOut)
 	}
 	code, out, errOut = exec(append(args, preset), "")
-	if code != 0 || out != "Maciej: 1 wishes added\nAnia: 1 wishes added\n" {
+	if code != 0 || out != "Maciej: 1 wishes added, plus \"your own idea also welcome\"\nAnia: 1 wishes added\n" {
 		t.Fatalf("import: code=%d out=%q err=%q", code, out, errOut)
 	}
 	code, out, _ = exec(append(args, preset), "")

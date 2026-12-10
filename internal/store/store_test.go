@@ -2,8 +2,10 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -204,5 +206,69 @@ func TestReopen(t *testing.T) {
 	}
 	if v, ok, _ := s.Meta(ctx, "state"); !ok || v != "collecting" {
 		t.Fatal("meta lost")
+	}
+}
+
+// A database from before the own_idea column gets it, and the own-idea
+// marker that older imports wrote into items moves onto the person.
+func TestMigrateOwnIdea(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "old.db")
+	old, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldSchema := strings.Replace(schema, ",\n\town_idea INTEGER NOT NULL DEFAULT 0", "", 1)
+	if oldSchema == schema {
+		t.Fatal("test cannot build the old schema")
+	}
+	for _, q := range []string{oldSchema,
+		`INSERT INTO people(id,name,phone,token) VALUES(1,'Maciej','+1','T1'),(2,'Tomek','+2','T2'),(3,'Ania','+3','T3')`,
+		`INSERT INTO items(person_id,position,title,note) VALUES
+			(1,1,'szalik',''),(1,2,'woda po goleniu','Mile widziany też własny pomysł'),
+			(2,1,'Pomysł własny','Mile widziany też własny pomysł'),
+			(3,1,'kubek','Your own idea also welcome'),(3,2,'herbata','zielona')`,
+	} {
+		if _, err := old.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old.Close()
+
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ps, err := s.People(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range ps {
+		if !p.OwnIdea {
+			t.Errorf("%s: own idea not set", p.Name)
+		}
+		its, _ := s.Items(ctx, p.ID)
+		var got []string
+		for _, it := range its {
+			got = append(got, it.Title+"|"+it.Note)
+		}
+		want := map[string]string{"Maciej": "szalik||woda po goleniu|", "Tomek": "", "Ania": "kubek||herbata|zielona"}[p.Name]
+		if strings.Join(got, "|") != want {
+			t.Errorf("%s items %q, want %q", p.Name, strings.Join(got, "|"), want)
+		}
+	}
+	// Opening again changes nothing (the column exists now).
+	if err := s.SetOwnIdea(ctx, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	s2, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s2.Close()
+	if p, _ := s2.PersonByToken(ctx, "T1"); p.OwnIdea {
+		t.Fatal("migration ran twice")
 	}
 }

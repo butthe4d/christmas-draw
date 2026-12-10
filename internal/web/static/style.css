@@ -131,6 +131,18 @@ body:has(.letter) .sheet { color: var(--ink); }
 .note { color: var(--ink-3); font-size: .95rem; overflow-wrap: anywhere; }
 .shop { align-self: flex-start; font-size: .95rem; overflow-wrap: anywhere; padding: .35rem 0; }
 .muted { color: var(--ink-3); }
+.own-idea {
+  display: inline-block; margin: 1rem 0 0; padding: .45rem .95rem;
+  border-radius: 999px; background: var(--mint); color: var(--pine); font-weight: 600; font-size: .95rem;
+}
+.wishes + .own-idea { margin-top: 1rem; }
+.own-idea-form {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem;
+  margin: 1rem 0 0; padding: .75rem 1rem; border-radius: 1.1rem; background: var(--mint); color: var(--pine);
+}
+.own-idea-form .confirm { margin: 0; font-weight: 600; font-size: .95rem; flex: 1 1 14rem; }
+button.secondary { min-height: 2.5rem; padding: .4rem 1rem; background: #fff; color: var(--pine); box-shadow: inset 0 0 0 1.5px var(--pine); }
+button.secondary:hover { background: var(--pine); color: #fff; }
 
 details.edit { margin-top: .2rem; }
 details.edit > summary {
