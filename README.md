@@ -68,6 +68,7 @@ Commands (all accept `-config` (default `config.yaml`) and `-db` (default
 | `check` | Validates config, lists every person with the number as it will be dialled, checks that a draw is possible, renders the greeting. Prints `OK` or the problems and exits 1. Never touches the database. |
 | `reset` | Stop the server first. Wipes the database and `dry-run.log` after you type `reset`. `-yes` skips the prompt. |
 | `admin-link` | Prints the admin URL from the database; exits 1 if there is none yet. |
+| `import-wishes FILE` | Loads a wish-list preset into empty lists (see "Importing wish lists"). `-check` only shows what would be added. `FILE` may be `-` for standard input. Needs the database, so start `serve` once first. |
 
 The dry-run log is `dry-run.log`, next to the database file.
 
@@ -114,7 +115,7 @@ Inside the container:
 
 | Command | What it does |
 |---|---|
-| `christmas-draw-settings` | Menu: edit `config.yaml` in nano (applied only if `christmas-draw check` passes, then the app restarts), set or remove the SMS token, show the admin link. |
+| `christmas-draw-settings` | Menu: edit `config.yaml` in nano (applied only if `christmas-draw check` passes, then the app restarts), set or remove the SMS token, import wish lists, show the admin link. `christmas-draw-settings import FILE` imports without the menu. |
 | `update` | Installs the newest GitHub Release if there is one. Backs up first and puts the old version back by itself if the new one does not start. |
 | `christmas-draw-rollback` | Undoes the last update: puts back the previous binary. Your data stays as it is. Running it again undoes the rollback. |
 | `christmas-draw-rollback --with-data` | Also puts back the database from before the update. **Everything since then is lost**, including the records of greetings and results already sent, so they could be sent again. Asks you to type `rollback` (or pass `--yes`). |
@@ -194,6 +195,34 @@ restarting.
    status is shown per person.
 
 Only after the result SMS go out do people see who they drew on their page.
+
+## Importing wish lists
+
+If you already have everyone's wishes, write them one line per person, the
+name exactly as in `config.yaml`, then the wishes separated by commas:
+
+```
+Maciej: szalik, woda po goleniu, pomysł własny
+Ania: książka, kubek
+```
+
+Each wish becomes an item with just a title. "pomysł własny", "własny pomysł"
+or "own idea" is not an item: it becomes the note "Mile widziany też własny
+pomysł" / "Your own idea also welcome" on the person's last wish (or, if it is
+their only wish, an item of its own). Blank lines and lines starting with `#`
+are ignored.
+
+```sh
+./christmas-draw import-wishes -check wishes.txt   # shows what would be added
+./christmas-draw import-wishes wishes.txt
+```
+
+People whose list is not empty are skipped, so importing twice adds nothing
+and never touches what someone typed themselves. An unknown name or a line
+without `Name:` stops the import before anything is saved. Imported lists
+count as filled in for the draw, and people can still change them through
+their link until the draw. The import works the same with `dry_run` on (wish
+lists are not messages).
 
 ## 5. When someone joins or drops out
 

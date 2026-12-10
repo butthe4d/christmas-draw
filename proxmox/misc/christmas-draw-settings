@@ -7,6 +7,7 @@
 #   christmas-draw-settings set-token    read the gsmservice token from stdin
 #   christmas-draw-settings clear-token  remove the gsmservice token
 #   christmas-draw-settings admin-link   show the admin link
+#   christmas-draw-settings import FILE  load a wish-list preset ("Name: wish, wish")
 #
 # A config is only installed when `christmas-draw check` accepts it; if the app
 # then fails to start, the previous config is put back.
@@ -130,6 +131,53 @@ cmd_set_token() {
 }
 cmd_clear_token() { cdr_with_lock _set_token ""; }
 
+# import_wishes [-check] FILE: run christmas-draw import-wishes as the app
+# user on FILE (read by root, passed on stdin), with the token in the env.
+import_wishes() {
+  local -a flags=()
+  if [[ "$1" == -check ]]; then
+    flags=(-check)
+    shift
+  fi
+  cdr_with_env -- setpriv --reuid="$CDR_USER" --regid="$CDR_USER" --init-groups \
+    "$CDR_BIN" import-wishes -config "$CDR_CONFIG" -db "$CDR_DB" "${flags[@]}" - <"$1"
+}
+
+# _import FILE: check first (nothing changes on problems), then import with
+# the app stopped, so the server cannot draw in between; restart and check.
+_import() {
+  local file="$1" rc=0
+  import_wishes -check "$file" >/dev/null || return 1
+  cdr_service stop || return 1
+  import_wishes "$file" || rc=$?
+  if ! cdr_service start || ! cdr_health; then
+    cdr_err "Warning: christmas-draw did not come back up; see: journalctl -u $CDR_SERVICE"
+    rc=1
+  fi
+  return "$rc"
+}
+cmd_import() { cdr_with_lock _import "$1"; }
+
+# import (menu): write the preset in the editor, preview it, confirm.
+cmd_import_edit() {
+  local work out
+  work="$(mktemp /root/.christmas-draw-wishes.XXXXXX)" || return 1
+  printf '%s\n' "# One line per person: Name: wish, wish, ..." \
+    "# Names exactly as in config.yaml. \"pomysł własny\" / \"own idea\" becomes a note." \
+    "# People whose list is not empty are skipped. Lines starting with # are ignored." >"$work"
+  "${EDITOR:-nano}" "$work" </dev/tty >/dev/tty 2>&1 || true
+  if ! out="$(import_wishes -check "$work" 2>&1)"; then
+    cdr_show_message "Nothing was imported:"$'\n\n'"$out"
+    rm -f "$work"
+    return 1
+  fi
+  if cdr_ask_yesno "$out"$'\n\n'"Import these wish lists?" y; then
+    out="$(cmd_import "$work" 2>&1)"
+    cdr_show_message "$out"
+  fi
+  rm -f "$work"
+}
+
 cmd_admin_link() {
   sed -n 's/^Admin link: //p' "$CDR_CREDS_FILE" 2>/dev/null | grep . || {
     cdr_err "No admin link saved yet in $CDR_CREDS_FILE."
@@ -140,20 +188,22 @@ cmd_admin_link() {
 menu() {
   local choice
   if ! cdr_use_whiptail; then
-    sed -n '3,9s/^# \{0,1\}//p' "$0" >&2
+    sed -n '3,10s/^# \{0,1\}//p' "$0" >&2
     return 1
   fi
   while :; do
-    choice="$(cdr_whiptail "$(cdr_field_timeout)" --menu "christmas-draw settings" 16 72 5 \
+    choice="$(cdr_whiptail "$(cdr_field_timeout)" --menu "christmas-draw settings" 17 72 6 \
       edit "Edit config.yaml (people, couples, texts, dry_run…)" \
       token "Set the gsmservice SMS token ($(cdr_has_token && echo set || echo not set))" \
       clear "Remove the SMS token" \
+      import "Import wish lists (Name: wish, wish, ...)" \
       link "Show the admin link" \
       quit "Exit")" || return 0
     case "$choice" in
     edit) cmd_edit ;;
     token) cmd_set_token ;;
     clear) cmd_clear_token ;;
+    import) cmd_import_edit ;;
     link) cdr_show_message "Admin link (keep it private):"$'\n\n'"$(cmd_admin_link 2>&1)" ;;
     *) return 0 ;;
     esac
@@ -171,10 +221,17 @@ apply)
   cmd_apply "$2"
   ;;
 set-token) cmd_set_token ;;
+import)
+  [[ -n "${2:-}" && -f "$2" ]] || {
+    cdr_err "Usage: christmas-draw-settings import FILE"
+    exit 2
+  }
+  cmd_import "$2"
+  ;;
 clear-token) cmd_clear_token ;;
 admin-link) cmd_admin_link ;;
 *)
-  sed -n '3,9s/^# \{0,1\}//p' "$0" >&2
+  sed -n '3,10s/^# \{0,1\}//p' "$0" >&2
   exit 2
   ;;
 esac
