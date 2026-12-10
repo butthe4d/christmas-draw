@@ -66,6 +66,8 @@ h2 { color: var(--green); font-size: 1.2rem; margin: 1.25rem 0 .5rem; }
 .shop { color: var(--green); font-weight: bold; overflow-wrap: anywhere; }
 .shop:hover, .shop:focus-visible { color: var(--red); }
 .frozen { background: #efe1bf; border-left: 4px solid var(--gold); padding: .5rem .75rem; }
+.preview-banner { background: #efe1bf; border-left: 4px solid var(--gold); padding: .5rem .75rem; margin: 0 0 1rem; }
+.preview-link { margin-left: .5rem; font-size: .9em; }
 .error { background: #fbe3e1; color: #7a1010; border-left: 4px solid var(--red); padding: .5rem .75rem; font-weight: bold; }
 .items { list-style: none; padding: 0; margin: 0; }
 .items li { margin: .75rem 0; }

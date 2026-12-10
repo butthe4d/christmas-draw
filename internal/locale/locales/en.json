@@ -174,5 +174,11 @@
   "cli.import_skipped": "{name}: skipped, the list is not empty",
   "cli.import_check_only": "Check only: nothing was saved.",
   "cli.import_not_editable": "Wish lists can no longer be changed (the draw has been made).",
-  "cli.import_no_db": "No database yet: start christmas-draw (serve) once first."
+  "cli.import_no_db": "No database yet: start christmas-draw (serve) once first.",
+  "person.preview_banner": "Preview of {name}'s page, read-only: this is how {name} will see the list.",
+  "person.preview_back": "Back to the admin page",
+  "admin.preview_page": "Preview",
+  "admin.draw.test_heading": "Test draw",
+  "admin.draw.test_hint": "Dry-run: makes one possible draw and writes the result SMS (who gets whom) to the dry-run log. Nothing is saved; the real draw will be a new one.",
+  "admin.draw.test_run": "Run a test draw"
 }

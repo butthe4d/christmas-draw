@@ -80,12 +80,18 @@ func (r *Round) resultBatch(ctx context.Context, people []store.Person, pairs ma
 	return batch, problems, nil
 }
 
-// Draw makes a new sealed draw (Collecting, or Drawn to redo it). All
-// problems are returned together; with any, nothing changes.
+// Draw makes a new sealed draw (Collecting, or Drawn to redo it). In
+// dry-run it may also run in Setup, before any greeting: a test draw that,
+// like every dry-run draw, only logs the result texts. All problems are
+// returned together; with any, nothing changes.
 func (r *Round) Draw(ctx context.Context) (DrawOutcome, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if _, err := r.requireState(ctx, Collecting, Drawn); err != nil {
+	ok := []State{Collecting, Drawn}
+	if r.cfg.DryRun {
+		ok = append(ok, Setup)
+	}
+	if _, err := r.requireState(ctx, ok...); err != nil {
 		return DrawOutcome{}, err
 	}
 	people, err := r.st.People(ctx)

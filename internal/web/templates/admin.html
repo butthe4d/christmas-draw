@@ -33,7 +33,7 @@
 <thead><tr><th>{{t "admin.col.name"}}</th><th>{{t "admin.col.items"}}</th><th>{{t "admin.col.greeted"}}</th><th>{{t "admin.col.last"}}</th><th></th></tr></thead>
 <tbody>
 {{range .Ov.People}}<tr>
-<td>{{.Name}}</td><td>{{.Items}}</td>
+<td>{{.Name}}</td><td>{{.Items}} <a class="preview-link" href="/admin/{{$.Token}}/people/{{.ID}}/preview">{{t "admin.preview_page"}}</a></td>
 <td>{{if .Greeted}}{{t "admin.yes"}}{{else}}{{t "admin.no"}}{{end}}</td>
 <td>{{if .LastKind}}{{t (printf "admin.kind.%s" .LastKind)}}: {{.LastStatus}}{{else}}-{{end}}</td>
 <td>
@@ -64,6 +64,13 @@
 <h3>{{t "admin.reminders.heading"}}</h3>
 {{template "preview" .Reminders}}
 <form method="post" action="/admin/{{.Token}}/reminders">{{template "confirm" .}} <button type="submit">{{t "admin.reminders.send"}}</button></form>
+{{end}}
+
+{{if and (eq .Ov.State "SETUP") .Ov.DryRun}}
+<h3>{{t "admin.draw.test_heading"}}</h3>
+<p class="muted">{{t "admin.draw.test_hint"}}</p>
+{{if .Feasibility}}<p class="error">{{.Feasibility}}</p>{{end}}
+<form method="post" action="/admin/{{.Token}}/draw"><button type="submit">{{t "admin.draw.test_run"}}</button></form>
 {{end}}
 
 {{if or (eq .Ov.State "COLLECTING") (eq .Ov.State "DRAWN")}}

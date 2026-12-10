@@ -329,6 +329,27 @@ func (s *server) adminTestSMS(w http.ResponseWriter, req *http.Request, lang, to
 	http.Redirect(w, req, "/admin/"+tok+"?msg=admin.flash.test_sent&id="+strconv.FormatInt(res.ProviderID, 10), http.StatusSeeOther)
 }
 
+// adminPersonPreview shows a person's page read-only, as they will see their
+// list. It never shows their token or whom they drew.
+func (s *server) adminPersonPreview(w http.ResponseWriter, req *http.Request, lang, tok string) {
+	id, ok := personID(req)
+	if !ok {
+		s.render(w, http.StatusNotFound, "notfound", lang, s.newBase(lang, "/"))
+		return
+	}
+	v, err := s.r.PersonPreview(req.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		s.render(w, http.StatusNotFound, "notfound", lang, s.newBase(lang, "/"))
+		return
+	}
+	if err != nil {
+		s.fail(w, lang, err)
+		return
+	}
+	path := "/admin/" + tok + "/people/" + req.PathValue("id") + "/preview"
+	s.render(w, http.StatusOK, "person", lang, personData{base: s.newBase(lang, path), View: v, Preview: true, Back: "/admin/" + tok})
+}
+
 func (s *server) adminDraw(w http.ResponseWriter, req *http.Request, lang, tok string) {
 	// Drawing again replaces the sealed draw, so it needs confirmation.
 	st, err := s.r.State(req.Context())

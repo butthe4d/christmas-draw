@@ -58,6 +58,7 @@ func NewServer(r *round.Round, cfg *config.Config) http.Handler {
 	mux.HandleFunc("POST /admin/{token}/people/{id}/greeting", s.admin(s.adminResendGreeting))
 	mux.HandleFunc("POST /admin/{token}/people/{id}/change-notice", s.admin(s.adminResendChangeNotice))
 	mux.HandleFunc("POST /admin/{token}/test-sms", s.admin(s.adminTestSMS))
+	mux.HandleFunc("GET /admin/{token}/people/{id}/preview", s.admin(s.adminPersonPreview))
 	mux.HandleFunc("POST /admin/{token}/draw", s.admin(s.adminDraw))
 	mux.HandleFunc("POST /admin/{token}/results", s.admin(s.adminResults))
 	mux.HandleFunc("POST /admin/{token}/people/{id}/result", s.admin(s.adminResendResult))
@@ -184,6 +185,8 @@ type personData struct {
 	Draft   round.ItemInput
 	EditID  int64 // item whose edit form failed, with its draft
 	EditErr bool
+	Preview bool // the organiser's read-only view from the admin page
+	Back    string
 }
 
 func (s *server) personPage(w http.ResponseWriter, req *http.Request) {
