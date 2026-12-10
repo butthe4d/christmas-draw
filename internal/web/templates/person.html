@@ -1,32 +1,40 @@
+{{define "wish"}}<div class="wish-body">
+<strong class="wish-title">{{.Title}}</strong>
+{{if .Note}}<span class="note">{{.Note}}</span>{{end}}
+{{if .Link}}<a class="shop" href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{t "person.open_link"}}</a>{{end}}
+</div>{{end}}
+
 {{define "content"}}
 {{if .Preview}}<p class="preview-banner" role="note">{{t "person.preview_banner" "name" .View.Name}} <a href="{{.Back}}">{{t "person.preview_back"}}</a></p>{{end}}
+
+<section class="hello">
+<h1>{{t "person.greeting" "name" .View.Name}}</h1>
+{{if .Preview}}<p>{{t "person.intro"}}</p>{{else if .View.Editable}}<p>{{t "person.intro"}}</p>{{else}}<p class="frozen">{{t "person.frozen"}}</p>{{end}}
+</section>
+
 {{with .View.Receiver}}
 <section class="letter" aria-labelledby="letter-title">
 <p class="letter-kicker" id="letter-title">{{t "person.letter_title"}}</p>
 <p class="letter-intro">{{t "person.letter_intro"}}</p>
-<h2 class="letter-name">{{.Name}}</h2>
+<div class="tag"><span class="tag-string" aria-hidden="true"></span><h2 class="letter-name">{{.Name}}</h2></div>
 {{if .Items}}
 <ul class="wishes">
-{{range .Items}}<li>
-<strong>{{.Title}}</strong>
-{{if .Note}}<span class="note">{{.Note}}</span>{{end}}
-{{if .Link}}<a class="shop" href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{t "person.open_link"}}</a>{{end}}
-</li>
+{{range .Items}}<li>{{template "wish" .}}</li>
 {{end}}</ul>
-{{else}}<p>{{t "person.letter_empty" "name" .Name}}</p>{{end}}
+{{else}}<p class="letter-empty">{{t "person.letter_empty" "name" .Name}}</p>{{end}}
 </section>
 {{end}}
 
-<section class="card">
-<h1>{{t "person.greeting" "name" .View.Name}}</h1>
-{{if .Preview}}<p>{{t "person.intro"}}</p>{{else if .View.Editable}}<p>{{t "person.intro"}}</p>{{else}}<p class="frozen">{{t "person.frozen"}}</p>{{end}}
+<section class="sheet">
 {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
-
 <h2>{{t "person.your_list"}}</h2>
 {{if .View.Items}}
-<ul class="items">
+<ol class="items">
 {{range .View.Items}}<li>
+{{template "wish" .}}
 {{if $.View.Editable}}
+<details class="edit"{{if and (eq $.EditID .ID) $.Error}} open{{end}}>
+<summary>{{t "person.edit"}}</summary>
 <form method="post" action="/p/{{$.Token}}/items/{{.ID}}" class="item-form">
 <label>{{t "person.title"}}<input name="title" value="{{if and (eq $.EditID .ID) $.Error}}{{$.Draft.Title}}{{else}}{{.Title}}{{end}}" required></label>
 <label>{{t "person.link"}}<input name="link" type="text" inputmode="url" value="{{if and (eq $.EditID .ID) $.Error}}{{$.Draft.Link}}{{else}}{{.Link}}{{end}}"></label>
@@ -34,18 +42,15 @@
 <div class="actions"><button type="submit">{{t "person.save"}}</button>
 <button type="submit" class="danger" formaction="/p/{{$.Token}}/items/{{.ID}}/delete" formnovalidate>{{t "person.delete"}}</button></div>
 </form>
-{{else}}
-<strong>{{.Title}}</strong>
-{{if .Note}}<span class="note">{{.Note}}</span>{{end}}
-{{if .Link}}<a class="shop" href="{{.Link}}" target="_blank" rel="noopener noreferrer">{{t "person.open_link"}}</a>{{end}}
+</details>
 {{end}}
 </li>
-{{end}}</ul>
+{{end}}</ol>
 {{else}}<p class="muted">{{t "person.empty"}}</p>{{end}}
 
 {{if .View.Editable}}
-<h2>{{t "person.add_item"}}</h2>
 <form method="post" action="/p/{{.Token}}/items" class="item-form add">
+<h3>{{t "person.add_item"}}</h3>
 <label>{{t "person.title"}}<input name="title" value="{{if eq .EditID 0}}{{.Draft.Title}}{{end}}" required></label>
 <label>{{t "person.link"}}<input name="link" type="text" inputmode="url" value="{{if eq .EditID 0}}{{.Draft.Link}}{{end}}"></label>
 <label>{{t "person.note"}}<textarea name="note" rows="2">{{if eq .EditID 0}}{{.Draft.Note}}{{end}}</textarea></label>

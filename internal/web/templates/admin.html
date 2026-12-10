@@ -12,9 +12,15 @@
 {{define "confirm"}}<label class="confirm"><input type="checkbox" name="confirm" value="yes"> {{t "admin.confirm.label"}}</label>{{end}}
 
 {{define "content"}}
-<section class="card">
+<section class="hello admin-hello">
 <h1>{{t "admin.title"}}</h1>
-<p>{{t "admin.state.label"}}: <strong>{{t (printf "admin.state.%s" .Ov.State)}}</strong></p>
+<ol class="steps" aria-label="{{t "admin.steps"}}">
+<li{{if eq .Ov.State "SETUP"}} aria-current="step"{{end}}>{{t "admin.step.SETUP"}}</li>
+<li{{if eq .Ov.State "COLLECTING"}} aria-current="step"{{end}}>{{t "admin.step.COLLECTING"}}</li>
+<li{{if eq .Ov.State "DRAWN"}} aria-current="step"{{end}}>{{t "admin.step.DRAWN"}}</li>
+<li{{if or (eq .Ov.State "DELIVERED") (eq .Ov.State "CHANGE_PENDING")}} aria-current="step"{{end}}>{{t "admin.step.DELIVERED"}}</li>
+</ol>
+<p class="state">{{t "admin.state.label"}}: <strong>{{t (printf "admin.state.%s" .Ov.State)}}</strong></p>
 {{if .Ov.DryRun}}<p class="frozen">{{t "admin.dryrun.banner"}} {{t "admin.dryrun.log"}}: <code>{{.DryLog}}</code></p>{{end}}
 {{with .Flash}}<p class="flash" role="status">{{t .Key "n" .N "id" .ID "to" .To}}{{if .Failed}} {{t "admin.flash.failed"}}: {{range $i, $n := .Failed}}{{if $i}}, {{end}}{{$n}}{{end}}{{end}}</p>{{end}}
 {{range .Errors}}<p class="error" role="alert">{{.}}</p>
@@ -27,16 +33,18 @@
 {{if .Ov.UnsealedAt}}<p class="frozen">{{t "admin.unsealed.notice" "date" .UnsealedDate "time" .UnsealedTime}}</p>{{end}}
 </section>
 
-<section class="card">
+<div class="admin-grid">
+<section class="sheet people-sheet">
 <h2>{{t "admin.people.heading"}}</h2>
+<div class="table-wrap">
 <table class="people">
 <thead><tr><th>{{t "admin.col.name"}}</th><th>{{t "admin.col.items"}}</th><th>{{t "admin.col.greeted"}}</th><th>{{t "admin.col.last"}}</th><th></th></tr></thead>
 <tbody>
 {{range .Ov.People}}<tr>
-<td>{{.Name}}</td><td>{{.Items}} <a class="preview-link" href="/admin/{{$.Token}}/people/{{.ID}}/preview">{{t "admin.preview_page"}}</a></td>
-<td>{{if .Greeted}}{{t "admin.yes"}}{{else}}{{t "admin.no"}}{{end}}</td>
-<td>{{if .LastKind}}{{t (printf "admin.kind.%s" .LastKind)}}: {{.LastStatus}}{{else}}-{{end}}</td>
-<td>
+<td class="who">{{.Name}}</td><td data-label="{{t "admin.col.items"}}">{{.Items}}</td>
+<td data-label="{{t "admin.col.greeted"}}">{{if .Greeted}}{{t "admin.yes"}}{{else}}{{t "admin.no"}}{{end}}</td>
+<td data-label="{{t "admin.col.last"}}">{{if .LastKind}}{{t (printf "admin.kind.%s" .LastKind)}}: {{.LastStatus}}{{else}}-{{end}}</td>
+<td class="row-actions"><a class="preview-link" href="/admin/{{$.Token}}/people/{{.ID}}/preview">{{t "admin.preview_page"}}</a>
 {{if ne $.Ov.State "SETUP"}}<form method="post" action="/admin/{{$.Token}}/people/{{.ID}}/greeting" class="inline">{{template "confirm" $}}<button type="submit">{{t "admin.resend.greeting"}}</button></form>{{end}}
 {{if .CanResendNotice}}<form method="post" action="/admin/{{$.Token}}/people/{{.ID}}/change-notice" class="inline">{{template "confirm" $}}<button type="submit">{{t "admin.resend.notice"}}</button></form>{{end}}
 {{if or (eq $.Ov.State "DELIVERED") (eq $.Ov.State "CHANGE_PENDING")}}<form method="post" action="/admin/{{$.Token}}/people/{{.ID}}/result" class="inline">{{template "confirm" $}}<button type="submit">{{t "admin.resend.result"}}</button></form>{{end}}
@@ -44,14 +52,12 @@
 </tr>
 {{end}}</tbody>
 </table>
+</div>
 </section>
 
-<section class="card">
-<h2>{{t "admin.checks.heading"}}</h2>
-{{if .Feasibility}}<p class="error">{{.Feasibility}}</p>{{else}}<p>{{t "admin.checks.ok"}}</p>{{end}}
-</section>
+<div class="side">
 
-<section class="card">
+<section class="card next">
 <h2>{{t "admin.action.heading"}}</h2>
 
 {{if or (eq .Ov.State "SETUP") (and (eq .Ov.State "COLLECTING") (gt .Ov.Ungreeted 0))}}
@@ -111,4 +117,12 @@
 <h3>{{t "admin.test.heading"}}</h3>
 <form method="post" action="/admin/{{.Token}}/test-sms">{{template "confirm" .}} <button type="submit">{{t "admin.test.send"}}</button></form>
 </section>
+
+<section class="card checks{{if .Feasibility}} bad{{end}}">
+<h2>{{t "admin.checks.heading"}}</h2>
+{{if .Feasibility}}<p class="error">{{.Feasibility}}</p>{{else}}<p>{{t "admin.checks.ok"}}</p>{{end}}
+</section>
+
+</div>
+</div>
 {{end}}
