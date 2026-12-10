@@ -229,3 +229,55 @@ func TestShutdownGraceCoversSMSBatch(t *testing.T) {
 		t.Fatalf("shutdownGrace %v must exceed round.BatchTimeout %v", shutdownGrace, round.BatchTimeout)
 	}
 }
+
+func TestImportWishesCommand(t *testing.T) {
+	cfg, db := setup(t, baseCfg+peopleCfg)
+	preset := filepath.Join(filepath.Dir(cfg), "wishes.txt")
+	if err := os.WriteFile(preset, []byte("Maciej: szalik, own idea\nAnia: kubek\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"import-wishes", "-config", cfg, "-db", db}
+
+	code, _, errOut := exec(append(args, preset), "")
+	if code != 1 || !strings.Contains(errOut, "No database yet") {
+		t.Fatalf("no DB: code=%d err=%q", code, errOut)
+	}
+	if _, err := os.Stat(db); !os.IsNotExist(err) {
+		t.Fatal("import-wishes must not create the DB file")
+	}
+	seed(t, cfg, db)
+
+	code, out, errOut := exec(append(args, "-check", preset), "")
+	if code != 0 || out != "Maciej: 1 wishes would be added\nAnia: 1 wishes would be added\nCheck only: nothing was saved.\n" {
+		t.Fatalf("check: code=%d out=%q err=%q", code, out, errOut)
+	}
+	code, out, errOut = exec(append(args, preset), "")
+	if code != 0 || out != "Maciej: 1 wishes added\nAnia: 1 wishes added\n" {
+		t.Fatalf("import: code=%d out=%q err=%q", code, out, errOut)
+	}
+	code, out, _ = exec(append(args, preset), "")
+	if code != 0 || out != "Maciej: skipped, the list is not empty\nAnia: skipped, the list is not empty\n" {
+		t.Fatalf("re-import: code=%d out=%q", code, out)
+	}
+}
+
+func TestImportWishesCommandStdinAndProblems(t *testing.T) {
+	cfg, db := setup(t, baseCfg+peopleCfg)
+	seed(t, cfg, db)
+	args := []string{"import-wishes", "-config", cfg, "-db", db, "-"}
+	code, out, errOut := exec(args, "Zenek: kubek\nMaciej szalik\n")
+	if code != 1 || out != "" || errOut != "Line 2: expected \"Name: wish, wish, ...\".\n" {
+		t.Fatalf("parse problems: code=%d out=%q err=%q", code, out, errOut)
+	}
+	code, _, errOut = exec(args, "Zenek: kubek\n")
+	if code != 1 || !strings.Contains(errOut, "nobody called Zenek") {
+		t.Fatalf("unknown name: code=%d err=%q", code, errOut)
+	}
+	code, out, _ = exec(args, "Tomek: skarpety\n")
+	if code != 0 || out != "Tomek: 1 wishes added\n" {
+		t.Fatalf("stdin import: code=%d out=%q", code, out)
+	}
+	if code, _, _ := exec([]string{"import-wishes", "-config", cfg, "-db", db}, ""); code != 2 {
+		t.Fatalf("missing file argument: code=%d", code)
+	}
+}
