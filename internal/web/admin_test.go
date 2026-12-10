@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -406,5 +407,88 @@ func TestAdminDryRunFlashWording(t *testing.T) {
 	}
 	if body := e.get(loc).Body.String(); !strings.Contains(body, "dry-run log") || strings.Contains(body, "Greetings sent") {
 		t.Errorf("flash wording wrong")
+	}
+}
+
+func idOf(t *testing.T, e *env, name string) int64 {
+	t.Helper()
+	ps, err := e.st.People(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range ps {
+		if p.Name == name {
+			return p.ID
+		}
+	}
+	t.Fatalf("no %s", name)
+	return 0
+}
+
+func TestAdminPersonPreview(t *testing.T) {
+	e := newEnv(t, baseYAML)
+	e.addItems(t)
+	id := strconv.FormatInt(idOf(t, e, "Ania"), 10)
+	if body := e.ag(""); !strings.Contains(body, "/admin/"+e.admin+"/people/"+id+"/preview") {
+		t.Fatal("admin page has no preview link")
+	}
+	w := e.get("/admin/" + e.admin + "/people/" + id + "/preview")
+	body := w.Body.String()
+	if w.Code != http.StatusOK || !strings.Contains(body, "Gift for Ania") || !strings.Contains(body, "Preview") {
+		t.Fatalf("preview: %d\n%s", w.Code, body)
+	}
+	if strings.Contains(body, "<form") || strings.Contains(body, "/p/") {
+		t.Fatal("preview must be read-only and never link to a person page")
+	}
+	for name, tok := range e.tokens {
+		if strings.Contains(body, tok) {
+			t.Fatalf("preview leaks %s's token", name)
+		}
+	}
+	for _, p := range []string{
+		"/admin/" + e.tokens["Ania"] + "/people/" + id + "/preview",
+		"/admin/" + e.admin + "/people/99999/preview",
+		"/admin/" + e.admin + "/people/abc/preview",
+	} {
+		if w := e.get(p); w.Code != http.StatusNotFound {
+			t.Errorf("GET %s: %d", p, w.Code)
+		}
+	}
+}
+
+func TestAdminPersonPreviewHidesReceiver(t *testing.T) {
+	e := newEnv(t, baseYAML)
+	e.ap("/greetings", yes)
+	e.addItems(t)
+	e.ap("/draw", url.Values{})
+	e.ap("/results", yes)
+	body := e.get("/admin/" + e.admin + "/people/" + strconv.FormatInt(idOf(t, e, "Ania"), 10) + "/preview").Body.String()
+	if strings.Contains(body, `class="letter"`) {
+		t.Fatal("preview shows who the person drew")
+	}
+}
+
+func TestAdminTestDrawBeforeGreetings(t *testing.T) {
+	e := newEnv(t, strings.Replace(baseYAML, "dry_run: false", "dry_run: true", 1))
+	e.addItems(t)
+	if body := e.ag(""); !strings.Contains(body, "/admin/"+e.admin+"/draw") {
+		t.Fatal("no test draw button before greetings in dry-run")
+	}
+	if w := e.ap("/draw", url.Values{}); w.Code != http.StatusSeeOther {
+		t.Fatalf("test draw: %d %s", w.Code, w.Body.String())
+	}
+	if st, _ := e.r.State(context.Background()); st != round.Setup {
+		t.Fatalf("state %s", st)
+	}
+	if b, err := os.ReadFile(e.dry); err != nil || len(b) == 0 {
+		t.Fatal("test draw wrote nothing to the dry-run log")
+	}
+}
+
+func TestAdminNoDrawButtonBeforeGreetingsLive(t *testing.T) {
+	e := newEnv(t, baseYAML)
+	e.addItems(t)
+	if body := e.ag(""); strings.Contains(body, "/admin/"+e.admin+"/draw") {
+		t.Fatal("draw button before greetings without dry-run")
 	}
 }

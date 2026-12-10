@@ -1,4 +1,5 @@
 {{define "content"}}
+{{if .Preview}}<p class="preview-banner" role="note">{{t "person.preview_banner" "name" .View.Name}} <a href="{{.Back}}">{{t "person.preview_back"}}</a></p>{{end}}
 {{with .View.Receiver}}
 <section class="letter" aria-labelledby="letter-title">
 <p class="letter-kicker" id="letter-title">{{t "person.letter_title"}}</p>
@@ -18,7 +19,7 @@
 
 <section class="card">
 <h1>{{t "person.greeting" "name" .View.Name}}</h1>
-{{if .View.Editable}}<p>{{t "person.intro"}}</p>{{else}}<p class="frozen">{{t "person.frozen"}}</p>{{end}}
+{{if .Preview}}<p>{{t "person.intro"}}</p>{{else if .View.Editable}}<p>{{t "person.intro"}}</p>{{else}}<p class="frozen">{{t "person.frozen"}}</p>{{end}}
 {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 
 <h2>{{t "person.your_list"}}</h2>

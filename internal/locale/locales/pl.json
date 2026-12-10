@@ -174,5 +174,11 @@
   "cli.import_skipped": "{name}: pominięto, lista nie jest pusta",
   "cli.import_check_only": "Tylko sprawdzenie: nic nie zapisano.",
   "cli.import_not_editable": "Listy życzeń nie można już zmieniać (losowanie się odbyło).",
-  "cli.import_no_db": "Nie ma jeszcze bazy danych: najpierw uruchom christmas-draw (serve)."
+  "cli.import_no_db": "Nie ma jeszcze bazy danych: najpierw uruchom christmas-draw (serve).",
+  "person.preview_banner": "Podgląd strony: {name} (tylko do odczytu) – tak {name} zobaczy swoją listę.",
+  "person.preview_back": "Wróć do strony organizatora",
+  "admin.preview_page": "Podgląd",
+  "admin.draw.test_heading": "Losowanie próbne",
+  "admin.draw.test_hint": "Tryb próbny: losuje jeden możliwy wynik i zapisuje SMS-y z wynikami (kto komu) w dzienniku próbnym. Nic nie jest zapisywane; prawdziwe losowanie będzie nowe.",
+  "admin.draw.test_run": "Losuj próbnie"
 }

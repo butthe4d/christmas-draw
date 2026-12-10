@@ -39,6 +39,29 @@ func (r *Round) editable(s State) bool {
 	return s == Setup || s == Collecting || r.cfg.ListsEditableAfterDraw
 }
 
+// PersonPreview is a person's page as the organiser may see it from the
+// admin page: name and wish list, read-only, never the receiver (that would
+// reveal a pair). store.ErrNotFound for an unknown id.
+func (r *Round) PersonPreview(ctx context.Context, id int64) (PersonView, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	people, err := r.st.People(ctx)
+	if err != nil {
+		return PersonView{}, err
+	}
+	for _, p := range people {
+		if p.ID != id {
+			continue
+		}
+		items, err := r.st.Items(ctx, p.ID)
+		if err != nil {
+			return PersonView{}, err
+		}
+		return PersonView{Name: p.Name, Items: items}, nil
+	}
+	return PersonView{}, store.ErrNotFound
+}
+
 // PersonView returns the page data for a person token (store.ErrNotFound if unknown).
 func (r *Round) PersonView(ctx context.Context, token string) (PersonView, error) {
 	r.mu.Lock()

@@ -154,3 +154,25 @@ func TestEditOtherPersonsItem(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestPersonPreview(t *testing.T) {
+	ctx := context.Background()
+	r, st, _, _ := deliveredRound(t, defaultYAML)
+	ps, _ := st.People(ctx)
+	v, err := r.PersonPreview(ctx, ps[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Name != ps[0].Name || len(v.Items) == 0 {
+		t.Fatalf("view %+v", v)
+	}
+	if v.Receiver != nil {
+		t.Fatal("preview must never reveal the receiver")
+	}
+	if v.Editable {
+		t.Fatal("preview must be read-only")
+	}
+	if _, err := r.PersonPreview(ctx, 99999); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("unknown id: %v", err)
+	}
+}

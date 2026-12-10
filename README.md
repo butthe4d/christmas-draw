@@ -171,8 +171,8 @@ summary only; the web page shows them intact.
 
 Dry-run has two faces. Greetings in dry-run only write to `dry-run.log`: they
 change no state, so the round stays in SETUP and nobody counts as greeted. The
-draw needs the round to be in COLLECTING, which only real greetings produce.
-Hence the season goes in phases, each ended by editing `dry_run` and
+real draw needs the round to be in COLLECTING, which only real greetings
+produce. Hence the season goes in phases, each ended by editing `dry_run` and
 restarting.
 
 1. **Rehearse with `dry_run: true`.** Run `christmas-draw check` and fix what
@@ -180,7 +180,11 @@ restarting.
    page, press the SMS test (set `organiser_phone`; it is the one send that
    ignores `dry_run`, costs one real SMS, and needs `sms.token`). Then send
    the greetings in dry-run and read the texts in `dry-run.log` (tokens are
-   masked).
+   masked). "Preview" next to each person on the admin page shows their page
+   read-only, as they will see their list (handy after importing presets).
+   Once every list has an item, "Run a test draw" makes one possible draw and
+   writes the result SMS, with who gets whom, to `dry-run.log`; nothing is
+   saved, and the real draw later is a new one.
 2. **Go live with `dry_run: false`, restart.** Send the greetings for real.
    The round moves to COLLECTING. Send reminders as needed; the draw is
    blocked until everybody has at least one item.

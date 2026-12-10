@@ -633,3 +633,50 @@ func TestInvariantMessageNamesNobody(t *testing.T) {
 		}
 	}
 }
+
+// A test draw before any greeting: allowed in dry-run, saves nothing, logs
+// the result texts.
+func TestDryRunDrawBeforeGreetings(t *testing.T) {
+	ctx := context.Background()
+	y := strings.Replace(defaultYAML, "dry_run: false", "dry_run: true", 1)
+	r, st, fake, dry := newTestRound(t, y)
+	mustSync(t, r)
+	mustState(t, r, Setup)
+	addItems(t, st)
+	out, err := r.Draw(ctx)
+	if err != nil || !out.DryRun || len(out.Problems) != 0 || out.LogPath != dry {
+		t.Fatalf("%+v %v", out, err)
+	}
+	mustState(t, r, Setup)
+	if pairs, _ := st.Pairs(ctx); len(pairs) != 0 {
+		t.Fatal("pairs saved in a test draw")
+	}
+	if len(fake.Sent) != 0 {
+		t.Fatal("sent in a test draw")
+	}
+	if b, _ := os.ReadFile(dry); !strings.Contains(string(b), message.Link("https://x.test", message.MaskedToken)) {
+		t.Fatalf("no result texts in the dry-run log:\n%s", b)
+	}
+}
+
+func TestDrawBeforeGreetingsNeedsDryRun(t *testing.T) {
+	r, st, _, _ := newTestRound(t, defaultYAML)
+	mustSync(t, r)
+	addItems(t, st)
+	if _, err := r.Draw(context.Background()); !errors.Is(err, ErrWrongState) {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestDryRunDrawBeforeGreetingsStillChecksLists(t *testing.T) {
+	y := strings.Replace(defaultYAML, "dry_run: false", "dry_run: true", 1)
+	r, _, _, dry := newTestRound(t, y)
+	mustSync(t, r)
+	out, err := r.Draw(context.Background())
+	if err != nil || len(out.Problems) == 0 {
+		t.Fatalf("empty lists not reported: %+v %v", out, err)
+	}
+	if _, err := os.Stat(dry); !os.IsNotExist(err) {
+		t.Fatal("blocked test draw wrote the log")
+	}
+}
