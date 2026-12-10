@@ -45,7 +45,9 @@ var version = "dev"
 type options struct {
 	config, db, addr string
 	yes              bool
-	dir, stage       string // demo only
+	dir, stage       string   // demo only
+	check            bool     // import-wishes only
+	args             []string // positional arguments
 }
 
 // run is main without os.Exit, so tests can drive it.
@@ -58,7 +60,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "version":
 		fmt.Fprintln(stdout, version)
 		return 0
-	case "serve", "check", "reset", "admin-link", "demo":
+	case "serve", "check", "reset", "admin-link", "import-wishes", "demo":
 	default:
 		fmt.Fprintln(stderr, locale.M("cli.unknown_command", "command", cmd).In(defaultLang))
 		fmt.Fprintln(stderr, locale.T(defaultLang, "cli.usage", nil))
@@ -78,6 +80,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fs.StringVar(&o.stage, "stage", stageCollecting, "where the demo starts: collecting or delivered")
 	case "reset":
 		fs.BoolVar(&o.yes, "yes", false, "skip the confirmation prompt")
+	case "import-wishes":
+		fs.BoolVar(&o.check, "check", false, "only show what would be imported")
 	}
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -85,7 +89,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		return 2
 	}
+	o.args = fs.Args()
 	switch cmd {
+	case "import-wishes":
+		return runImportWishes(o, stdin, stdout, stderr)
 	case "check":
 		return runCheck(o, stdout, stderr)
 	case "reset":

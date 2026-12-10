@@ -14,6 +14,7 @@ Go is at `/usr/local/go/bin` (`export PATH=/usr/local/go/bin:$PATH`). Go 1.26.8 
 - Integration test against the gsmservice sandbox (not run by default):
   `GSMSERVICE_SANDBOX_TOKEN=... go test -tags integration ./internal/sender`
 - Run (`reset` also deletes `dry-run.log`; `check` lists normalised numbers): `./christmas-draw check|serve|reset|admin-link [-config config.yaml] [-db christmas-draw.db]`
+- Import a wish-list preset (one line per person, `Name: wish, wish`; only into empty lists): `./christmas-draw import-wishes [-check] FILE|-`
 - Demo (fresh sample data in `./demo`, dry-run + fake gateway, prints all links): `./christmas-draw demo [-stage collecting|delivered] [-addr :8080] [-dir demo]`
 - Proxmox container tests (docker + Go, a few minutes): `bash proxmox/tests/run-container-tests.sh`; shellcheck: `shellcheck -x -S warning $(git ls-files 'proxmox/*' | grep -v '\.service$')`
 - Release: push a tag `vX.Y.Z`; `.github/workflows/release.yml` publishes `christmas-draw_linux_{amd64,arm64}` + `SHA256SUMS`, which the Proxmox install/update download

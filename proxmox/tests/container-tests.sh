@@ -114,6 +114,35 @@ christmas-draw-settings clear-token >/dev/null 2>&1 </dev/null
 not_in "settings: clear-token removes it" "new-tok-456" /etc/christmas-draw/christmas-draw.env
 eq "settings: healthy after token changes" ok "$(curl -fsS http://127.0.0.1:8080/healthz)"
 
+# --- import wish lists ------------------------------------------------------------
+items_of() { # name: number of items of that person
+  setpriv --reuid=christmas-draw --regid=christmas-draw --init-groups sqlite3 /var/lib/christmas-draw/christmas-draw.db \
+    "SELECT COUNT(*) FROM items i JOIN people p ON p.id = i.person_id WHERE p.name = '$1';"
+}
+printf 'Zenek: kubek\n' >/tmp/bad-wishes.txt
+pid_before="$(cat "$PIDF")"
+rc=0
+out="$(christmas-draw-settings import /tmp/bad-wishes.txt 2>&1 </dev/null)" || rc=$?
+check "import: unknown name is refused" test "$rc" -ne 0
+check "import: unknown name is reported" grep -q "Zenek" <<<"$out"
+eq "import: refused import does not restart" "$pid_before" "$(cat "$PIDF")"
+printf '# preset\nMaciej: szalik, woda po goleniu, pomysł własny\nAnia: książka\n' >/tmp/wishes.txt
+rc=0
+out="$(christmas-draw-settings import /tmp/wishes.txt 2>&1 </dev/null)" || rc=$?
+eq "import: exit 0" 0 "$rc"
+eq "import: Maciej got 2 wishes" 2 "$(items_of Maciej)"
+eq "import: Ania got 1 wish" 1 "$(items_of Ania)"
+eq "import: own idea became the note of the last wish" "Mile widziany też własny pomysł" \
+  "$(setpriv --reuid=christmas-draw --regid=christmas-draw --init-groups sqlite3 /var/lib/christmas-draw/christmas-draw.db \
+    "SELECT note FROM items WHERE title = 'woda po goleniu';")"
+eq "import: healthy afterwards" ok "$(curl -fsS http://127.0.0.1:8080/healthz)"
+eq "import: database still owned by the app user" christmas-draw "$(stat -c '%U' /var/lib/christmas-draw/christmas-draw.db)"
+rc=0
+out="$(christmas-draw-settings import /tmp/wishes.txt 2>&1 </dev/null)" || rc=$?
+eq "import: second run exit 0" 0 "$rc"
+check "import: second run skips filled lists" grep -q "pominięto" <<<"$out"
+eq "import: second run adds nothing" 2 "$(items_of Maciej)"
+
 # --- going live: token only in the env file, dry_run: false ---------------------
 printf 'live-tok-789\n' | christmas-draw-settings set-token >/dev/null 2>&1
 cp "$CFG" /tmp/live.yaml
