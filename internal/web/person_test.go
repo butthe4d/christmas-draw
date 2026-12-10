@@ -29,6 +29,25 @@ func TestPersonPageRenders(t *testing.T) {
 	}
 }
 
+// The stylesheet's bundled fonts are served, and the CSP lets the page load them.
+func TestBundledFonts(t *testing.T) {
+	e := newEnv(t, baseYAML)
+	css := e.get("/static/style.css").Body.String()
+	for _, f := range []string{"bricolage-latin", "bricolage-latin-ext", "figtree-latin", "figtree-latin-ext"} {
+		if !strings.Contains(css, "url(fonts/"+f+".woff2)") {
+			t.Errorf("style.css does not use %s", f)
+		}
+		w := e.get("/static/fonts/" + f + ".woff2")
+		if w.Code != 200 || !strings.HasPrefix(w.Body.String(), "wOF2") {
+			t.Errorf("%s: %d", f, w.Code)
+		}
+	}
+	csp := e.get("/p/" + e.tokens["Maciej"]).Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "font-src 'self'") {
+		t.Fatalf("CSP blocks fonts: %s", csp)
+	}
+}
+
 func TestUnknownToken(t *testing.T) {
 	e := newEnv(t, baseYAML)
 	a := e.get("/p/AAAAAAAAAAAAAAAA")
